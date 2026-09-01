@@ -1,5 +1,5 @@
-# Kura-NextGen
+# Kura-v2
 
 #### Public-Edition
 
-###### We are back.
+###### have a nice day :)

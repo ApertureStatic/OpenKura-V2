@@ -8,7 +8,7 @@ import dev.dyzjct.kura.util.math.distanceSqToCenter
 import dev.dyzjct.kura.util.world.isPlaceable
 import dev.dyzjct.kura.manager.EntityManager
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbar
-import dev.dyzjct.kura.manager.RotationManager.applyRotation
+import dev.dyzjct.kura.manager.RotationManager.addRotations
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem
@@ -27,7 +27,6 @@ object AutoTrap : Module(name = "AutoTrap", "自动陷阱", category = Category.
     private var placeRange by isetting("PlaceRange", 4, 0, 6)
     private var placeDelay by isetting("PlaceDelay", 10, 0, 1000)
 //    private var rotate by bsetting("Rotate", false)
-    private val rotationSpeed by dsetting("RotationSpeed", 10.0, 1.0, 10.0)//.isTrue { rotate }
     private var placeTimer = TimerUtils()
 
     override fun onEnable() {
@@ -48,19 +47,12 @@ object AutoTrap : Module(name = "AutoTrap", "自动陷阱", category = Category.
                     if (placeTimer.tickAndReset(placeDelay)) {
                         player.spoofSneak {
                             //if (rotate)
-                            applyRotation(
-                                vec3d = placePos.toCenterPos(),
-                                speed = rotationSpeed,
-                                callback = { record ->
-                                    if (record.isActive) {
-                                        spoofHotbar(hotbarSlot) {
-                                            sendSequencedPacket(world) {
-                                                fastPos(placePos, sequence = it)
-                                            }
-                                        }
-                                    }
+                            addRotations(vec3d = placePos.toCenterPos(), prio = true)
+                            spoofHotbar(hotbarSlot) {
+                                sendSequencedPacket(world) {
+                                    fastPos(placePos, sequence = it)
                                 }
-                            )
+                            }
                         }
                     }
                 }

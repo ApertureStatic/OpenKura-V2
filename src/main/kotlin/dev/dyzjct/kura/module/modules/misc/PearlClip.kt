@@ -3,7 +3,7 @@ package dev.dyzjct.kura.module.modules.misc
 import dev.dyzjct.kura.util.entity.EntityUtils.autoCenter
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbarNoCheck
 import dev.dyzjct.kura.manager.RotationManager
-import dev.dyzjct.kura.manager.RotationManager.applyRotation
+import dev.dyzjct.kura.manager.RotationManager.addRotations
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.combat.PearlFucker
@@ -13,6 +13,7 @@ import dev.dyzjct.kura.util.player.RotationUtils.getRotationToVec2f
 import net.minecraft.block.Blocks
 import net.minecraft.item.Items
 import net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket
+import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket
 import net.minecraft.util.Hand
 import net.minecraft.util.math.Direction
 
@@ -81,33 +82,31 @@ object PearlClip : Module(
 
                 angle = if ((angle + fix) > 180.0f) angle - fix else angle + fix
 
-                applyRotation(
-                    angle,
-                    pitch,
-                    10.0,
-                    priorityValue = RotationManager.Priority.Highest.priority,
-                    callback = { record ->
-                        if (record.isActive) {
-                            if (player.mainHandStack.item == Items.ENDER_PEARL) {
-                                sendSequencedPacket(world) {
-                                    PlayerInteractItemC2SPacket(
-                                        Hand.MAIN_HAND, it, player.yaw, player.pitch
-                                    )
-                                }
-                            } else {
-                                spoofHotbarNoCheck(Items.ENDER_PEARL) {
-                                    PearlFucker.ignoreTimer.reset()
-                                    sendSequencedPacket(
-                                        world
-                                    ) {
-                                        PlayerInteractItemC2SPacket(
-                                            Hand.MAIN_HAND, it, player.yaw, player.pitch
-                                        )
-                                    }
-                                }
-                            }
+                addRotations(angle, pitch, prio = true)
+                RotationManager.stopRotation()
+                try {
+                    connection.sendPacket(PlayerMoveC2SPacket.LookAndOnGround(angle, pitch, player.onGround))
+                } finally {
+                    RotationManager.startRotation()
+                }
+                if (player.mainHandStack.item == Items.ENDER_PEARL) {
+                    sendSequencedPacket(world) {
+                        PlayerInteractItemC2SPacket(
+                            Hand.MAIN_HAND, it, angle, pitch
+                        )
+                    }
+                } else {
+                    spoofHotbarNoCheck(Items.ENDER_PEARL) {
+                        PearlFucker.ignoreTimer.reset()
+                        sendSequencedPacket(
+                            world
+                        ) {
+                            PlayerInteractItemC2SPacket(
+                                Hand.MAIN_HAND, it, angle, pitch
+                            )
                         }
-                    })
+                    }
+                }
                 break
             }
             disable()

@@ -7,7 +7,8 @@ import dev.dyzjct.kura.util.math.toBlockPos
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.manager.HotbarManager
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbarNoCheck
-import dev.dyzjct.kura.manager.RotationManager.applyRotation
+import dev.dyzjct.kura.manager.RotationManager
+import dev.dyzjct.kura.manager.RotationManager.addRotations
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem.swing
@@ -45,7 +46,6 @@ object Burrow : Module(
     category = Category.COMBAT
 ) {
     private var rotate by bsetting("Rotate", true)
-    private val rotationSpeed by dsetting("RotationSpeed", 10.0, 1.0, 10.0).isTrue { rotate }
     private var fakeJumpMode = msetting("FakeJumpMode", FakeJumpMode.Strict)
     private var packetMode = msetting("PacketMode", PacketMode.Normal)
     private var sneak by bsetting("Sneak", false)
@@ -82,22 +82,20 @@ object Burrow : Module(
 
             if (canPlace(player.blockPos.down())) {
                 val vec = player.pos.add(0.0, -1.0, 0.0)
-                sendPlayerRotation(player.yaw, 90f, false)
-                if (rotate) applyRotation(
-                    vec3d = player.blockPos.down().toCenterPos(),
-                    speed = rotationSpeed,
-                    callback = { record ->
-                        if (record.isActive) {
-                            doSneak()
-                            placeBlock(player.blockPos.down())
-                            place(vec.add(0.3, 0.3, 0.3))
-                            place(vec.add(-0.3, 0.3, -0.3))
-                            place(vec.add(-0.3, 0.3, 0.3))
-                            place(vec.add(0.3, 0.3, -0.3))
-                            cancelSneak()
-                        }
-                    }
-                )
+                if (rotate) addRotations(player.blockPos.down(), prio = true)
+                RotationManager.stopRotation()
+                try {
+                    sendPlayerRotation(player.yaw, 90f, false)
+                } finally {
+                    RotationManager.startRotation()
+                }
+                doSneak()
+                placeBlock(player.blockPos.down())
+                place(vec.add(0.3, 0.3, 0.3))
+                place(vec.add(-0.3, 0.3, -0.3))
+                place(vec.add(-0.3, 0.3, 0.3))
+                place(vec.add(0.3, 0.3, -0.3))
+                cancelSneak()
             }
             val vec = player.pos
             if (player.onGround) {
@@ -126,77 +124,83 @@ object Burrow : Module(
                 }
             }
 
-            if (rotate) sendPlayerRotation(player.yaw, 90f, player.onGround)
-            doSneak()
-            place(player.pos)
-            place(vec.add(0.3, 0.3, 0.3))
-            place(vec.add(-.3, 0.3, -0.3))
-            place(vec.add(-0.3, 0.3, 0.3))
-            place(vec.add(0.3, 0.3, -0.3))
-            cancelSneak()
+            if (rotate) addRotations(player.yaw, 90f, prio = true)
+            RotationManager.stopRotation()
+            try {
+                if (rotate) sendPlayerRotation(player.yaw, 90f, player.onGround)
+                doSneak()
+                place(player.pos)
+                place(vec.add(0.3, 0.3, 0.3))
+                place(vec.add(-.3, 0.3, -0.3))
+                place(vec.add(-0.3, 0.3, 0.3))
+                place(vec.add(0.3, 0.3, -0.3))
+                cancelSneak()
 
-            when (packetMode.value) {
-                PacketMode.Normal -> {
-                    val clip: Vec3i = getClip()
-                    val pos: BlockPos = getFlooredPosition(player as Entity)
-                        .add(0, (clip.y + 4.5).toInt(), 0)
-                    connection.sendPacket(
-                        PlayerMoveC2SPacket.PositionAndOnGround(
-                            pos.x + 0.3, pos.y.toDouble(), pos.z + 0.3, true
+                when (packetMode.value) {
+                    PacketMode.Normal -> {
+                        val clip: Vec3i = getClip()
+                        val pos: BlockPos = getFlooredPosition(player as Entity)
+                            .add(0, (clip.y + 4.5).toInt(), 0)
+                        connection.sendPacket(
+                            PlayerMoveC2SPacket.PositionAndOnGround(
+                                pos.x + 0.3, pos.y.toDouble(), pos.z + 0.3, true
+                            )
                         )
-                    )
-                }
-
-                PacketMode.Strict -> {
-                    connection.sendPacket(positionRotation(1.266109260938214))
-                    connection.sendPacket(positionRotation(3.000000458100))
-                    connection.sendPacket(positionRotation(-2.26158745548))
-                    connection.sendPacket(positionRotation(1.000000000000414))
-                    connection.sendPacket(positionRotation(-1.000000000000414))
-                }
-
-                PacketMode.NCP -> {
-                    sendPlayerPos(player.x, player.y + sendPackets(), player.z, false)
-                }
-
-                PacketMode.AAC -> {
-                    //极端情况发y1337可以重置击退一样可以不弹
-                    sendPlayerPos(player.x, player.y + 1.16610926093821, player.z, false)
-                    //1.6第一组假跳数据
-                    sendPlayerPos(player.x, player.y + 1.170005801788139, player.z, false)
-                    sendPlayerPos(player.x, player.y + 1.2426308013947485, player.z, false)
-                    //1.2AAC第一次拉回  y 0
-                    sendPlayerPos(player.x, player.y + 2.3400880035762786, player.z, false)
-                    //2.3AAC第二次拉回  y 0 + 2.3 onGround true
-                    sendPlayerPos(player.x, player.y + 2.640088003576279, player.z, true)
-                    //2.6AAC判定飞行第三次拉回
-                    sendPlayerPos(player.x, player.y + sendPackets(), player.z, true)
-                    //拉回之后重新发一次合法包 不然会卡住
-                }
-
-                PacketMode.China -> {
-                    var boost = (player.y - 3) * -1
-                    if (player.y >= 65) {
-                        boost -= boost - player.y
                     }
-                    connection.sendPacket(position(-8 + boost))
-                }
 
-                PacketMode.Xin -> {
-                    //XinBypass
-                    for (i in 0..19) connection.sendPacket(
-                        PlayerMoveC2SPacket.PositionAndOnGround(
-                            player.x, player.y + 1337, player.z, false
-                        )
-                    )
-                    connection.sendPacket(
-                        PlayerMoveC2SPacket.PositionAndOnGround(
-                            player.x, player.y - 1300, player.z, false
-                        )
-                    )
-                }
+                    PacketMode.Strict -> {
+                        connection.sendPacket(positionRotation(1.266109260938214))
+                        connection.sendPacket(positionRotation(3.000000458100))
+                        connection.sendPacket(positionRotation(-2.26158745548))
+                        connection.sendPacket(positionRotation(1.000000000000414))
+                        connection.sendPacket(positionRotation(-1.000000000000414))
+                    }
 
-                PacketMode.OFF -> {}
+                    PacketMode.NCP -> {
+                        sendPlayerPos(player.x, player.y + sendPackets(), player.z, false)
+                    }
+
+                    PacketMode.AAC -> {
+                        //极端情况发y1337可以重置击退一样可以不弹
+                        sendPlayerPos(player.x, player.y + 1.16610926093821, player.z, false)
+                        //1.6第一组假跳数据
+                        sendPlayerPos(player.x, player.y + 1.170005801788139, player.z, false)
+                        sendPlayerPos(player.x, player.y + 1.2426308013947485, player.z, false)
+                        //1.2AAC第一次拉回  y 0
+                        sendPlayerPos(player.x, player.y + 2.3400880035762786, player.z, false)
+                        //2.3AAC第二次拉回  y 0 + 2.3 onGround true
+                        sendPlayerPos(player.x, player.y + 2.640088003576279, player.z, true)
+                        //2.6AAC判定飞行第三次拉回
+                        sendPlayerPos(player.x, player.y + sendPackets(), player.z, true)
+                        //拉回之后重新发一次合法包 不然会卡住
+                    }
+
+                    PacketMode.China -> {
+                        var boost = (player.y - 3) * -1
+                        if (player.y >= 65) {
+                            boost -= boost - player.y
+                        }
+                        connection.sendPacket(position(-8 + boost))
+                    }
+
+                    PacketMode.Xin -> {
+                        //XinBypass
+                        for (i in 0..19) connection.sendPacket(
+                            PlayerMoveC2SPacket.PositionAndOnGround(
+                                player.x, player.y + 1337, player.z, false
+                            )
+                        )
+                        connection.sendPacket(
+                            PlayerMoveC2SPacket.PositionAndOnGround(
+                                player.x, player.y - 1300, player.z, false
+                            )
+                        )
+                    }
+
+                    PacketMode.OFF -> {}
+                }
+            } finally {
+                RotationManager.startRotation()
             }
             timer.reset()
             disable()
@@ -246,16 +250,8 @@ object Burrow : Module(
         }
         val pos = vec3d.toBlockPos()
 
-        if (rotate) applyRotation(
-            yaw = player.yaw,
-            pitch = 90f,
-            speed = rotationSpeed,
-            callback = { record ->
-                if (record.isActive) {
-                    placeBlock(pos.down())
-                }
-            }
-        )
+        if (rotate) addRotations(yaw = player.yaw, pitch = 90f, prio = true)
+        placeBlock(pos.down())
 
         if (!canPlace(pos)) {
             return
@@ -273,23 +269,15 @@ object Burrow : Module(
 
     private fun SafeClientEvent.placeBlock(pos: BlockPos) {
         if (!canPlace(pos)) return
-        if (rotate) applyRotation(
-            yaw = player.yaw,
-            pitch = 90f,
-            speed = rotationSpeed,
-            callback = { record ->
-                HotbarManager.onlyItem = Items.OBSIDIAN
-                if (record.isActive) {
-                    spoofHotbarNoCheck(Items.OBSIDIAN) {
-                        sendSequencedPacket(world) {
-                            fastPos(pos, sequence = it)
-                        }
-                    }
-                }
-                HotbarManager.onlyItem = Items.OBSIDIAN
-                swing()
+        if (rotate) addRotations(yaw = player.yaw, pitch = 90f, prio = true)
+        HotbarManager.onlyItem = Items.OBSIDIAN
+        spoofHotbarNoCheck(Items.OBSIDIAN) {
+            sendSequencedPacket(world) {
+                fastPos(pos, sequence = it)
             }
-        )
+        }
+        HotbarManager.onlyItem = Items.OBSIDIAN
+        swing()
 
     }
 
@@ -310,18 +298,11 @@ object Burrow : Module(
             ) || it.boundingBox.intersects(Box(player.pos.add(0.3, 0.0, -0.3).toBlockPos())))
         }) {
             if (entity is EndCrystalEntity) {
-                if (rotate) applyRotation(
-                    vec3d = entity.blockPos.toCenterPos(),
-                    speed = rotationSpeed,
-                    callback = { record ->
-                        if (record.isActive) {
-                            connection.sendPacket(
-                                PlayerInteractEntityC2SPacket.attack(
-                                    world.getEntityById(entity.id), player.isSneaking
-                                )
-                            )
-                        }
-                    }
+                if (rotate) addRotations(vec3d = entity.blockPos.toCenterPos(), prio = true)
+                connection.sendPacket(
+                    PlayerInteractEntityC2SPacket.attack(
+                        world.getEntityById(entity.id), player.isSneaking
+                    )
                 )
                 connection.sendPacket(HandSwingC2SPacket(Hand.MAIN_HAND))
             }

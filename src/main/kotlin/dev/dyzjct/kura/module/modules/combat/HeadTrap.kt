@@ -9,7 +9,7 @@ import dev.dyzjct.kura.util.math.toBox
 import dev.dyzjct.kura.util.player.getTargetSpeed
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbar
 import dev.dyzjct.kura.manager.HotbarManager.swapSpoof
-import dev.dyzjct.kura.manager.RotationManager.applyRotation
+import dev.dyzjct.kura.manager.RotationManager.addRotations
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem
@@ -26,7 +26,6 @@ object HeadTrap : Module(name = "HeadTrap", description = "1!5!", category = Cat
     private var placeDelay = isetting("PlaceDelay", 10, 0, 1000)
     private var airPlace = bsetting("AirPlace", false)
     //private var rotate by bsetting("Rotate", false)
-    private val rotationSpeed by dsetting("RotationSpeed", 10.0, 1.0, 10.0)//.isTrue { rotate }
     private var bypass = bsetting("SpoofBypass", true)
     private var topBlock = msetting("TopBlock", TopBlock.Obi)
     private var maxSpeed = dsetting("MaxSpeed", 2.0, 0.0, 20.0)
@@ -57,25 +56,18 @@ object HeadTrap : Module(name = "HeadTrap", description = "1!5!", category = Cat
                     if (airPlace.value) {
                         if (placeTimer.tickAndReset(placeDelay.value)) {
                             //if (rotate)
-                             applyRotation(
-                                vec3d = target.blockPos.up(2).toCenterPos(),
-                                speed = rotationSpeed,
-                                callback = { record ->
-
-                                    if (record.isActive) {
-                                        if (bypass.value) swapSpoof(slot) {
-                                            sendSequencedPacket(world) { seq ->
-                                                fastPos(pos = target.blockPos.up(2), sequence = seq)
-                                            }
-                                        } else {
-                                            spoofHotbar(slot) {
-                                                sendSequencedPacket(world) { seq ->
-                                                    fastPos(pos = target.blockPos.up(2), sequence = seq)
-                                                }
-                                            }
-                                        }
+                            addRotations(vec3d = target.blockPos.up(2).toCenterPos())
+                            if (bypass.value) swapSpoof(slot) {
+                                sendSequencedPacket(world) { seq ->
+                                    fastPos(pos = target.blockPos.up(2), sequence = seq)
+                                }
+                            } else {
+                                spoofHotbar(slot) {
+                                    sendSequencedPacket(world) { seq ->
+                                        fastPos(pos = target.blockPos.up(2), sequence = seq)
                                     }
-                                })
+                                }
+                            }
                         }
 
                     } else if (boxCheck(target.blockPos.up(2).toBox(), true)) {
@@ -84,29 +76,20 @@ object HeadTrap : Module(name = "HeadTrap", description = "1!5!", category = Cat
                                 if (!world.isAir(block.position.offset(block.facing))) return@onMotion
                                 if (placeTimer.tickAndReset(placeDelay.value)) {
                                     //if (rotate)
-                                    applyRotation(
-                                        vec3d = block.position.offset(block.facing).toCenterPos(),
-                                        speed = rotationSpeed,
-                                        callback = { record ->
-
-                                            if (record.isActive) {
-                                                if (bypass.value) {
-                                                    swapSpoof(slot) {
-                                                        sendSequencedPacket(world) {
-                                                            fastPos(block.position.offset(block.facing))
-                                                        }
-                                                    }
-                                                } else {
-                                                    spoofHotbar(slot) {
-                                                        sendSequencedPacket(world) {
-                                                            fastPos(block.position.offset(block.facing))
-                                                        }
-                                                    }
-                                                }
+                                    addRotations(vec3d = block.position.offset(block.facing).toCenterPos())
+                                    if (bypass.value) {
+                                        swapSpoof(slot) {
+                                            sendSequencedPacket(world) {
+                                                fastPos(block.position.offset(block.facing))
                                             }
-
                                         }
-                                    )
+                                    } else {
+                                        spoofHotbar(slot) {
+                                            sendSequencedPacket(world) {
+                                                fastPos(block.position.offset(block.facing))
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

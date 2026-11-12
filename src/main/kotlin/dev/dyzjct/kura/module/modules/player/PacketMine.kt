@@ -15,8 +15,7 @@ import dev.dyzjct.kura.event.events.block.BlockEvent
 import dev.dyzjct.kura.manager.HotbarManager.resetHotbar
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbar
 import dev.dyzjct.kura.manager.HotbarManager.swapSpoof
-import dev.dyzjct.kura.manager.RotationManager
-import dev.dyzjct.kura.manager.RotationManager.applyRotation
+import dev.dyzjct.kura.manager.RotationManager.addRotations
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem
@@ -273,7 +272,7 @@ object PacketMine : Module(
         if (db) {
             if (doubleBreak) {
                 if (onDoubleBreak) {
-                    doubleData?.let { applyRotation(it.blockPos.toCenterPos(),10.0) }
+                    doubleData?.let { addRotations(it.blockPos.toCenterPos()) }
                 }
                 if ((System.currentTimeMillis() - blockData.startTime) >= (blockData.breakTime + startTime + backTime) && onDoubleBreak) {
                     onDoubleBreak = false
@@ -294,7 +293,7 @@ object PacketMine : Module(
                     blockData.blockPos
                 ) && action == Stop)) && !force
             ) return
-            if (rotate.value) applyRotation(blockData.blockPos.toCenterPos(), 10.0, RotationManager.Priority.Highest)
+            if (rotate.value) addRotations(blockData.blockPos.toCenterPos(), prio = true)
             if (swing) connection.sendPacket(HandSwingC2SPacket(Hand.MAIN_HAND))
             if (switchMode0.spoof) {
                 if (!switchMode0.bypass) {

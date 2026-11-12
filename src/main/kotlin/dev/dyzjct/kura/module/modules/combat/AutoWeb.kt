@@ -15,7 +15,7 @@ import dev.dyzjct.kura.util.math.toBlockPos
 import dev.dyzjct.kura.util.player.getTargetSpeed
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbarWithSetting
-import dev.dyzjct.kura.manager.RotationManager.applyRotation
+import dev.dyzjct.kura.manager.RotationManager.addRotations
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem
@@ -37,7 +37,6 @@ object AutoWeb : Module(
     category = Category.COMBAT
 ) {
     private var spoofRotations by bsetting("Rotate", false)
-    private val rotationSpeed by dsetting("RotationSpeed", 10.0, 1.0, 10.0).isTrue { spoofRotations }
     private var holeCheck by bsetting("HoleCheck", true)
     private var betterPush by bsetting("BetterPush", true)
     private var betterAnchor by bsetting("BetterAnchor", true)
@@ -104,21 +103,14 @@ object AutoWeb : Module(
                             ) != null || air) && player.distanceSqTo(pos) < CombatSystem.placeRange.sq
                         ) {
                             if (timerDelay.tickAndReset(delay)) {
-                                if (spoofRotations) applyRotation(
-                                    vec3d = pos.toCenterPos(),
-                                    speed = rotationSpeed,
-                                    callback = { record ->
-                                        if (record.isActive) {
-                                            spoofHotbarWithSetting(Items.COBWEB) {
-                                                player.spoofSneak {
-                                                    connection.sendPacket(
-                                                        fastPos(pos)
-                                                    )
-                                                }
-                                            }
-                                        }
+                                if (spoofRotations) addRotations(vec3d = pos.toCenterPos())
+                                spoofHotbarWithSetting(Items.COBWEB) {
+                                    player.spoofSneak {
+                                        connection.sendPacket(
+                                            fastPos(pos)
+                                        )
                                     }
-                                )
+                                }
                                 if (debug) ChatUtil.sendMessage("Placing")
                             }
                         }

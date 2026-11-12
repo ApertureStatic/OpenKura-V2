@@ -7,8 +7,7 @@ import dev.dyzjct.kura.util.inventory.slot.hotbarSlots
 import dev.dyzjct.kura.util.world.isPlaceable
 import dev.dyzjct.kura.manager.EntityManager
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbar
-import dev.dyzjct.kura.manager.RotationManager
-import dev.dyzjct.kura.manager.RotationManager.applyRotation
+import dev.dyzjct.kura.manager.RotationManager.addRotations
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.util.time.TickTimer
@@ -46,7 +45,7 @@ object SelfTrap : Module(name = "SelfTrap", "自动裹自己", category = Catego
                     for (offset in offsetsDefault) {
                         val pos = player.blockPos.add(offset)
                         if (!world.isPlaceable(pos)) continue
-                        if (rotate.value) applyRotation(pos.toCenterPos(), 10.0, RotationManager.Priority.High)
+                        if (rotate.value) addRotations(pos.toCenterPos(), prio = true)
                         var breakCrystal = false
                         if (attackTimer.passedMs(50L)) {
                             for (entity in EntityManager.entity) {

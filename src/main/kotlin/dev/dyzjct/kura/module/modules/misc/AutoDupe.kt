@@ -6,7 +6,7 @@ import dev.dyzjct.kura.util.entity.EntityUtils.boxCheck
 import dev.dyzjct.kura.util.math.toBox
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbarWithSetting
-import dev.dyzjct.kura.manager.RotationManager.applyRotation
+import dev.dyzjct.kura.manager.RotationManager.addRotations
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem.swing
@@ -47,7 +47,7 @@ object AutoDupe : Module(
                                 val stack = player.inventory.getStack(i)
                                 if (stack.item in SHULKER_BOXES) {
                                     player.inventory.selectedSlot = i
-                                    if (rotate) applyRotation(dupePos.toCenterPos(),10.0)
+                                    if (rotate) addRotations(dupePos.toCenterPos())
                                     connection.sendPacket(fastPos(dupePos, render = true))
                                     swing()
                                     break
@@ -64,7 +64,7 @@ object AutoDupe : Module(
                             }
                             fun doPlace(pos: BlockPos) {
                                 if (debug) ChatUtil.sendMessage("PlacePos:$pos.")
-                                if (rotate) applyRotation(pos.toCenterPos(), 10.0)
+                                if (rotate) addRotations(pos.toCenterPos())
                                 spoofHotbarWithSetting(Items.OBSIDIAN) {
                                     connection.sendPacket(fastPos(pos, render = true))
                                 }

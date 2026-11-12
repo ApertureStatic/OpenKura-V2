@@ -13,7 +13,8 @@ import dev.dyzjct.kura.util.math.sq
 import dev.dyzjct.kura.util.world.noCollision
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbarWithSetting
-import dev.dyzjct.kura.manager.RotationManager.applyRotation
+import dev.dyzjct.kura.manager.RotationManager
+import dev.dyzjct.kura.manager.RotationManager.addRotations
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem
@@ -30,6 +31,7 @@ import net.minecraft.block.PistonBlock
 import net.minecraft.block.RedstoneBlock
 import net.minecraft.entity.ItemEntity
 import net.minecraft.item.Items
+import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Box
 import net.minecraft.util.math.Direction
@@ -40,7 +42,6 @@ object HolePush : Module(
     category = Category.COMBAT
 ) {
     //private val rotate by bsetting("Rotation", false)
-    private val rotationSpeed by dsetting("RotationSpeed", 10.0, 1.0, 10.0)//.isTrue { rotate }
     private val checkDown by bsetting("CheckDown", false)
     private val delay by dsetting("Delay", 50.0, 0.0, 250.0)
     private val airPlace by bsetting("AirPlace", false)
@@ -165,19 +166,12 @@ object HolePush : Module(
                     if (!test) {
                         if (timer.tickAndReset(delay)) {
                             //if (rotate)
-                            applyRotation(
-                                it.pos.down().toCenterPos(),
-                                rotationSpeed,
-                                callback = { record ->
-                                    player.spoofSneak {
-                                        spoofHotbarWithSetting(Items.OBSIDIAN) {
-                                            if (record.isActive) {
-                                                connection.sendPacket(fastPos(it.pos.down()))
-                                            }
-                                        }
-                                    }
+                            addRotations(it.pos.down().toCenterPos())
+                            player.spoofSneak {
+                                spoofHotbarWithSetting(Items.OBSIDIAN) {
+                                    connection.sendPacket(fastPos(it.pos.down()))
                                 }
-                            )
+                            }
                         }
                     }
                 }
@@ -195,16 +189,23 @@ object HolePush : Module(
         if (!timer.passedMs(delay.toLong())) return
         fun spoofPlace(stone: Boolean, doToggle: Boolean = false) {
             if (!stone) {
-                applyRotation(
-                    when (face) {
-                        Direction.EAST -> -90f
-                        Direction.NORTH -> 180f
-                        Direction.SOUTH -> 0f
-                        Direction.WEST -> 90f
-                        else -> 0f
-                    }, 0f,
-                    10.0
-                )
+                addRotations(blockPos, prio = true, side = true)
+                RotationManager.stopRotation()
+                try {
+                    connection.sendPacket(
+                        PlayerMoveC2SPacket.LookAndOnGround(
+                            when (face) {
+                                Direction.EAST -> -90f
+                                Direction.NORTH -> 180f
+                                Direction.SOUTH -> 0f
+                                Direction.WEST -> 90f
+                                else -> 0f
+                            }, player.pitch, true
+                        )
+                    )
+                } finally {
+                    RotationManager.startRotation()
+                }
             }
             if (!stone || world.isAir(stonePos)) {
                 player.spoofSneak {
@@ -216,17 +217,10 @@ object HolePush : Module(
                         ) Items.PISTON else Items.STICKY_PISTON) else Items.REDSTONE_BLOCK
                     ) {
                         //if (rotate)
-                        applyRotation(
-                            if (!stone) blockPos.toCenterPos() else stonePos.toCenterPos(),
-                            rotationSpeed,
-                            callback = { record ->
-                                if (record.isActive) {
-                                    sendSequencedPacket(world) {
-                                        fastPos(if (!stone) blockPos else stonePos)
-                                    }
-                                }
-                            }
-                        )
+                        addRotations(if (!stone) blockPos.toCenterPos() else stonePos.toCenterPos())
+                        sendSequencedPacket(world) {
+                            fastPos(if (!stone) blockPos else stonePos)
+                        }
                     }
                 }
                 swing()

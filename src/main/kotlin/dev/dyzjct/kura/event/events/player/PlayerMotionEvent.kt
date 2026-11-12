@@ -28,7 +28,6 @@ class PlayerMotionEvent(
     companion object : EventBus()
 
     fun setRotation(yaw: Float, pitch: Float) {
-//        setRenderRotation(yaw, pitch)
         this.yaw = yaw
         this.pitch = pitch
     }
@@ -66,16 +65,9 @@ class PlayerMotionEvent(
 
     fun setYaw(yaw: Double) {
         this.yaw = yaw.toFloat()
-//        if (Rotations.render_rotate) MinecraftClient.getInstance().player?.let {
-//            it.headYaw = yaw.toFloat()
-//            it.bodyYaw = yaw.toFloat()
-//        }
     }
 
     fun setPitch(pitch: Double) {
         this.pitch = pitch.toFloat()
-//        if (Rotations.render_rotate) MinecraftClient.getInstance().player?.let {
-//            it.renderPitch = pitch.toFloat()
-//        }
     }
 }

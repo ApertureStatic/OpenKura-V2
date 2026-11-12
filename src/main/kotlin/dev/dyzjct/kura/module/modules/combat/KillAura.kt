@@ -8,7 +8,7 @@ import dev.dyzjct.kura.util.inventory.slot.hotbarSlots
 import dev.dyzjct.kura.util.inventory.attackDamage
 import dev.dyzjct.kura.util.math.distanceSqTo
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
-import dev.dyzjct.kura.manager.RotationManager.applyRotation
+import dev.dyzjct.kura.manager.RotationManager.addRotations
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem
@@ -31,7 +31,6 @@ object KillAura : Module(name = "KillAura", category = Category.COMBAT) {
     private var swapWeapon by bsetting("SwapWeapon", false)
     private var onlySword by bsetting("OnlySword", true)
     private var pauseIfCA by bsetting("PauseIfCA", true)
-    private val rotationSpeed by dsetting("RotationSpeed", 10.0, 1.0, 10.0)
     private var autoBlock = bsetting("AutoBlock", false)
     private var abRange by dsetting("ABRange", 3.5, 1.0, 10.0)
     private var pauseInHit by bsetting("ABPauseInHit", false).isTrue(autoBlock)
@@ -69,10 +68,7 @@ object KillAura : Module(name = "KillAura", category = Category.COMBAT) {
                 if (autoBlock.value && player.distanceSqTo(target.pos) <= abRange.sq) {
                     if (player.offHandStack.item is ShieldItem) {
                         if (player.offHandStack.item is ShieldItem) {
-                            applyRotation(
-                                target.blockPos.up().toCenterPos(),
-                                rotationSpeed
-                            )
+                            addRotations(target.blockPos.up().toCenterPos())
                             playerController.interactItem(player, Hand.OFF_HAND)
                         }
                     }

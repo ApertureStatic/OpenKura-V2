@@ -3,7 +3,7 @@ package dev.dyzjct.kura.module.modules.player
 import dev.dyzjct.kura.util.concurrent.runSafe
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.event.events.input.KeyboardInputEvent
-import dev.dyzjct.kura.manager.RotationManager.applyRotation
+import dev.dyzjct.kura.manager.RotationManager.addRotations
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.util.interfaces.tickDelta
@@ -61,7 +61,7 @@ object FreeCam : Module(
     init {
         onMotion {
             if (rotate && mc.crosshairTarget != null && mc.crosshairTarget!!.pos != null) {
-                applyRotation(mc.crosshairTarget!!.pos,10.0)
+                addRotations(mc.crosshairTarget!!.pos)
             }
         }
 

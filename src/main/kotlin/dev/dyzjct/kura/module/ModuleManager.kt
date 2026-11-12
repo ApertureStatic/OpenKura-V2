@@ -61,9 +61,7 @@ object ModuleManager : AlwaysListening {
         registerModule(LoadingMenu)
         registerModule(Sound)
         registerModule(CombatSystem)
-        registerModule(Rotations)
         registerModule(MainMenu)
-        registerModule(MovementFix)
     }
 
     private fun loadCategoryCombat() {

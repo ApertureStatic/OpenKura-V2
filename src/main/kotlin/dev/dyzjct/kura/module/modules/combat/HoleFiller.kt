@@ -24,7 +24,7 @@ import dev.dyzjct.kura.manager.FriendManager
 import dev.dyzjct.kura.manager.HoleManager
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbar
 import dev.dyzjct.kura.manager.HotbarManager.swapSpoof
-import dev.dyzjct.kura.manager.RotationManager.applyRotation
+import dev.dyzjct.kura.manager.RotationManager.addRotations
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem
@@ -64,7 +64,6 @@ object HoleFiller :
     private var fillDelay = isetting("FillDelay", 50, 0, 1000)
     private var fillTimeout = isetting("FillTimeout", 100, 0, 1000)
     private var rotation = bsetting("Rotation", true)
-    private val rotationSpeed by dsetting("RotationSpeed", 10.0, 1.0, 10.0)
     private var webFill = bsetting("WebFill", false)
     private var switchBypass = bsetting("SwitchBypass", false)
     private var targetColor = csetting("TargetColor", Color(32, 255, 32, 50))
@@ -387,7 +386,7 @@ object HoleFiller :
         onMainThread {
             if (rotation.value) {
                 (nextHole ?: getRotationPos(holeInfos))?.let {
-                    applyRotation(it.toCenterPos(), rotationSpeed)
+                    addRotations(it.toCenterPos())
                 }
             }
             player.spoofSneak {

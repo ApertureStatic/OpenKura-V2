@@ -14,7 +14,6 @@
     "input.MixinKeyboard",
     "input.MixinKeyboardInput",
     "input.MixinMouse",
-    "network.MixinClientPlayNetworkHandler",
     "player.MixinBipedEntityModel",
     "player.MixinClientPlayerEntity",
     "player.MixinClientPlayerInteractionManager",
@@ -43,8 +42,6 @@
     "world.MixinClientWorld"
   ],
   "mixins": [
-    "accessor.EntityAccessor",
-    "accessor.ExplosionS2CPacketAccessor",
     "block.MixinBlockWeb",
     "block.MixinShulkerBoxBlock",
     "entity.MixinEntity",

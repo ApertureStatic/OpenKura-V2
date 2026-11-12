@@ -18,7 +18,7 @@ import dev.dyzjct.kura.manager.CrystalManager
 import dev.dyzjct.kura.manager.EntityManager
 import dev.dyzjct.kura.manager.FriendManager
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbarWithSetting
-import dev.dyzjct.kura.manager.RotationManager.applyRotation
+import dev.dyzjct.kura.manager.RotationManager.addRotations
 import dev.dyzjct.kura.manager.SphereCalculatorManager
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
@@ -64,7 +64,6 @@ object AnchorAura : Module(
     private val damageMode by msetting("DamageMode", DamageMode.Thunder)
     private var airPlace by bsetting("AirPlace", false)
     //private val rotate by bsetting("Rotation", false)
-    private val rotationSpeed by dsetting("RotationSpeed", 10.0, 1.0, 10.0)//.isTrue { rotate }
     private val fillColor by csetting("FillColor", Color(255, 255, 255, 50))
     private val lineColor by csetting("LineColor", Color(255, 255, 255, 255))
     private val movingLength by isetting("MovingLength", 400, 0, 1000)
@@ -146,20 +145,13 @@ object AnchorAura : Module(
             if (!CombatSystem.isBestAura(CombatSystem.AuraType.Anchor)) return@onMotion
             placeInfo?.let { placeInfo ->
                 //if (rotate)
-                applyRotation(
-                    vec3d = placeInfo.hitVec,
-                    speed = rotationSpeed,
-                    callback = { record ->
-                        if (record.isActive) {
-                            globalPlace(placeInfo, true)
-                            checkGlowPlaceable(placeInfo, Items.GLOWSTONE)
-                            globalPlace(placeInfo, false)
-                            if (getTargetSpeed(placeInfo.target) < 10) {
-                                globalPlace(placeInfo, true)
-                            }
-                        }
-                    }
-                )
+                addRotations(vec3d = placeInfo.hitVec)
+                globalPlace(placeInfo, true)
+                checkGlowPlaceable(placeInfo, Items.GLOWSTONE)
+                globalPlace(placeInfo, false)
+                if (getTargetSpeed(placeInfo.target) < 10) {
+                    globalPlace(placeInfo, true)
+                }
             }
         }
 
@@ -333,26 +325,19 @@ object AnchorAura : Module(
             if (anchorTimer.tickAndReset(anchorDelay) && world.isAir(placeInfo.blockPos)) {
 
                 //if (rotate)
-                applyRotation(
-                    vec3d = placeInfo.hitVec,
-                    speed = rotationSpeed,
-                    callback = { record ->
-                        if (record.isActive) {
-                            player.spoofSneak {
-                                spoofHotbarWithSetting(Items.RESPAWN_ANCHOR) {
-                                    sendSequencedPacket(world) {
-                                        fastPos(
-                                            placeInfo.blockPos,
-                                            face = placeInfo.side,
-                                            sequence = it,
-                                            render = false
-                                        )
-                                    }
-                                }
-                            }
+                addRotations(vec3d = placeInfo.hitVec)
+                player.spoofSneak {
+                    spoofHotbarWithSetting(Items.RESPAWN_ANCHOR) {
+                        sendSequencedPacket(world) {
+                            fastPos(
+                                placeInfo.blockPos,
+                                face = placeInfo.side,
+                                sequence = it,
+                                render = false
+                            )
                         }
                     }
-                )
+                }
 
                 swing()
 
@@ -360,25 +345,18 @@ object AnchorAura : Module(
         } else {
             if (clickTimer.tickAndReset(clickDelay)) {
                 //if (rotate)
-                applyRotation(
-                    vec3d = placeInfo.hitVec,
-                    speed = rotationSpeed,
-                    callback = { record ->
-                        if (record.isActive) {
-                            sendSequencedPacket(world) {
-                                PlayerInteractBlockC2SPacket(
-                                    Hand.MAIN_HAND, BlockHitResult(
-                                        placeInfo.blockPos.toCenterPos(),
-                                        getAnchorBlock(placeInfo.blockPos, CombatSystem.strictDirection)?.clickFace
-                                            ?: placeInfo.side,
-                                        placeInfo.blockPos,
-                                        true
-                                    ), it
-                                )
-                            }
-                        }
-                    }
-                )
+                addRotations(vec3d = placeInfo.hitVec)
+                sendSequencedPacket(world) {
+                    PlayerInteractBlockC2SPacket(
+                        Hand.MAIN_HAND, BlockHitResult(
+                            placeInfo.blockPos.toCenterPos(),
+                            getAnchorBlock(placeInfo.blockPos, CombatSystem.strictDirection)?.clickFace
+                                ?: placeInfo.side,
+                            placeInfo.blockPos,
+                            true
+                        ), it
+                    )
+                }
                 swing()
             }
         }
@@ -392,36 +370,29 @@ object AnchorAura : Module(
             if (glowTimer.tickAndReset(glowDelay)) {
 
                 //if (rotate)
-                applyRotation(
-                    vec3d = placeInfo.hitVec,
-                    speed = rotationSpeed,
-                    callback = { record ->
-                        if (record.isActive) {
-                            spoofHotbarWithSetting(item) {
-                                sendSequencedPacket(world) {
-                                    PlayerInteractBlockC2SPacket(
-                                        Hand.MAIN_HAND, BlockHitResult(
-                                            placeInfo.blockPos.toCenterPos(),
-                                            getAnchorBlock(placeInfo.blockPos, CombatSystem.strictDirection)?.clickFace
-                                                ?: placeInfo.side,
-                                            placeInfo.blockPos,
-                                            true
-                                        ), it
-                                    )
-                                }
-                                if (debug) ChatUtil.sendMessage(
-                                    "[ANCHOR -> glowSide = ${
-                                        getAnchorBlock(
-                                            placeInfo.blockPos,
-                                            CombatSystem.strictDirection
-                                        )?.clickFace ?: placeInfo.side
-                                    }"
-                                )
-                                swing()
-                            }
-                        }
+                addRotations(vec3d = placeInfo.hitVec)
+                spoofHotbarWithSetting(item) {
+                    sendSequencedPacket(world) {
+                        PlayerInteractBlockC2SPacket(
+                            Hand.MAIN_HAND, BlockHitResult(
+                                placeInfo.blockPos.toCenterPos(),
+                                getAnchorBlock(placeInfo.blockPos, CombatSystem.strictDirection)?.clickFace
+                                    ?: placeInfo.side,
+                                placeInfo.blockPos,
+                                true
+                            ), it
+                        )
                     }
-                )
+                    if (debug) ChatUtil.sendMessage(
+                        "[ANCHOR -> glowSide = ${
+                            getAnchorBlock(
+                                placeInfo.blockPos,
+                                CombatSystem.strictDirection
+                            )?.clickFace ?: placeInfo.side
+                        }"
+                    )
+                    swing()
+                }
             }
         }
     }

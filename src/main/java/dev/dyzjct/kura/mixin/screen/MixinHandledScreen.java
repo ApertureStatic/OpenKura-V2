@@ -1,7 +1,6 @@
 package dev.dyzjct.kura.mixin.screen;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import dev.dyzjct.kura.KuraIdentifier;
 import dev.dyzjct.kura.gui.screen.PeekScreen;
 import dev.dyzjct.kura.module.modules.render.ToolTips;
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine;
@@ -44,9 +43,9 @@ import java.util.Objects;
 @Mixin(value = {HandledScreen.class})
 public abstract class MixinHandledScreen<T extends ScreenHandler> extends Screen implements ScreenHandlerProvider<T> {
     @Unique
-    private static final Identifier CONTAINER_BACKGROUND = new KuraIdentifier("textures/container.png");
+    private static final Identifier CONTAINER_BACKGROUND = Identifier.of("kura", "textures/container.png");
     @Unique
-    private static final Identifier MAP_BACKGROUND = new KuraIdentifier("textures/map_background.png");
+    private static final Identifier MAP_BACKGROUND = Identifier.of("kura", "textures/map_background.png");
     @Unique
     private static final ItemStack[] ITEMS = new ItemStack[27];
     @Unique
@@ -118,16 +117,25 @@ public abstract class MixinHandledScreen<T extends ScreenHandler> extends Screen
     @Unique
     public void renderShulkerToolTip(DrawContext context, int mouseX, int mouseY, ItemStack stack) {
         try {
-            NbtCompound compoundTag = stack.getSubNbt("BlockEntityTag");
             DefaultedList<ItemStack> itemStacks = DefaultedList.ofSize(27, ItemStack.EMPTY);
-            if (compoundTag != null) {
-                Inventories.readNbt(compoundTag, itemStacks);
+            net.minecraft.component.type.ContainerComponent container = stack.get(net.minecraft.component.DataComponentTypes.CONTAINER);
+            if (container != null) {
+                container.copyTo(itemStacks);
+            } else {
+                net.minecraft.component.type.NbtComponent blockEntityData = stack.get(net.minecraft.component.DataComponentTypes.BLOCK_ENTITY_DATA);
+                if (blockEntityData != null && client != null && client.world != null) {
+                    Inventories.readNbt(blockEntityData.copyNbt(), itemStacks, client.world.getRegistryManager());
+                }
             }
             float[] colors = new float[]{1F, 1F, 1F};
             Item focusedItem = stack.getItem();
             if (focusedItem instanceof BlockItem && ((BlockItem) focusedItem).getBlock() instanceof ShulkerBoxBlock) {
                 try {
-                    colors = Objects.requireNonNull(ShulkerBoxBlock.getColor(stack.getItem())).getColorComponents();
+                    net.minecraft.util.DyeColor dyeColor = ShulkerBoxBlock.getColor(stack.getItem());
+                    if (dyeColor != null) {
+                        int c = dyeColor.getEntityColor();
+                        colors = new float[]{(c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f};
+                    }
                 } catch (NullPointerException npe) {
                     colors = new float[]{1F, 1F, 1F};
                 }
@@ -214,8 +222,9 @@ public abstract class MixinHandledScreen<T extends ScreenHandler> extends Screen
                 context.getMatrices().translate(x1, y1, z);
                 context.getMatrices().scale((float) scale, (float) scale, 0);
                 VertexConsumerProvider.Immediate consumer = client.getBufferBuilders().getEntityVertexConsumers();
-                if (FilledMapItem.getMapId(stack) != null) {
-                    client.gameRenderer.getMapRenderer().draw(context.getMatrices(), consumer, FilledMapItem.getMapId(stack), mapState, false, 0xF000F0);
+                net.minecraft.component.type.MapIdComponent mapId = stack.get(net.minecraft.component.DataComponentTypes.MAP_ID);
+                if (mapId != null) {
+                    client.gameRenderer.getMapRenderer().draw(context.getMatrices(), consumer, mapId, mapState, false, 0xF000F0);
                 }
             }
             context.getMatrices().pop();
@@ -233,14 +242,20 @@ public abstract class MixinHandledScreen<T extends ScreenHandler> extends Screen
                 if (ToolTips.INSTANCE.hasItems(itemStack) && ToolTips.INSTANCE.getMiddleClickOpen().getValue()) {
 
                     Arrays.fill(ITEMS, ItemStack.EMPTY);
-                    NbtCompound nbt = itemStack.getNbt();
-
-                    if (nbt != null && nbt.contains("BlockEntityTag")) {
-                        NbtCompound nbt2 = nbt.getCompound("BlockEntityTag");
-                        if (nbt2 != null && nbt2.contains("Items")) {
-                            NbtList nbt3 = nbt2.getList("Items", 10);
-                            for (int i = 0; i < nbt3.size(); i++) {
-                                ITEMS[nbt3.getCompound(i).getByte("Slot")] = ItemStack.fromNbt(nbt3.getCompound(i));
+                    net.minecraft.component.type.ContainerComponent container = itemStack.get(net.minecraft.component.DataComponentTypes.CONTAINER);
+                    if (container != null) {
+                        DefaultedList<ItemStack> list = DefaultedList.ofSize(27, ItemStack.EMPTY);
+                        container.copyTo(list);
+                        for (int i = 0; i < 27; i++) {
+                            ITEMS[i] = list.get(i);
+                        }
+                    } else {
+                        net.minecraft.component.type.NbtComponent blockEntityData = itemStack.get(net.minecraft.component.DataComponentTypes.BLOCK_ENTITY_DATA);
+                        if (blockEntityData != null && client.world != null) {
+                            DefaultedList<ItemStack> list = DefaultedList.ofSize(27, ItemStack.EMPTY);
+                            Inventories.readNbt(blockEntityData.copyNbt(), list, client.world.getRegistryManager());
+                            for (int i = 0; i < 27; i++) {
+                                ITEMS[i] = list.get(i);
                             }
                         }
                     }

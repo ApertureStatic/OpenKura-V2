@@ -1,18 +1,19 @@
 package dev.dyzjct.kura.module.modules.combat
 
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
-import dev.dyzjct.kura.utils.block.BlockUtil.canBreak
-import base.utils.combat.getTarget
-import base.utils.math.distanceSqTo
-import base.utils.math.sq
-import base.utils.world.getMiningSide
+import dev.dyzjct.kura.util.world.BlockUtil.canBreak
+import dev.dyzjct.kura.util.combat.getTarget
+import dev.dyzjct.kura.util.math.distanceSqTo
+import dev.dyzjct.kura.util.math.sq
+import dev.dyzjct.kura.util.world.getMiningSide
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem
 import dev.dyzjct.kura.module.modules.combat.HolePush.doHolePush
 import dev.dyzjct.kura.module.modules.player.PacketMine
 import dev.dyzjct.kura.module.modules.player.PacketMine.hookPos
-import dev.dyzjct.kura.utils.TimerUtils
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
 import net.minecraft.block.CobwebBlock
 import net.minecraft.block.RedstoneBlock
 import net.minecraft.util.math.BlockPos

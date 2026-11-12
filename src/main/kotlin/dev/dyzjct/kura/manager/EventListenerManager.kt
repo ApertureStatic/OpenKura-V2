@@ -1,6 +1,6 @@
 package dev.dyzjct.kura.manager
 
-import base.utils.concurrent.threads.BackgroundScope
+import dev.dyzjct.kura.util.concurrent.BackgroundScope
 import com.mojang.blaze3d.platform.GlStateManager
 import dev.dyzjct.kura.event.eventbus.ListenerOwner
 import dev.dyzjct.kura.event.eventbus.listener

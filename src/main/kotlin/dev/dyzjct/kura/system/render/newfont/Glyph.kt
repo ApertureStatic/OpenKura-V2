@@ -19,20 +19,19 @@ import javax.imageio.ImageIO
 import kotlin.math.ceil
 
 class Glyph(val char: Char, val font: Font, fallbackFont: Font) {
-    val imageTex =
-        Texture("${Kura.DIRECTORY}/glyphs/${font.name.lowercase(Locale.getDefault()).hashCode()}-${char.code}")
+    val imageTex: Identifier by lazy {
+        Texture("${Kura.DIRECTORY}/glyphs/${font.fontName.lowercase(Locale.ROOT).hashCode()}-${font.style}-${font.size2D.toBits()}-${char.code}").also {
+            generateTexture(it)
+        }
+    }
 
     private val finalFont = if (font.canDisplay(char.code)) font else fallbackFont
     val dimensions: Rectangle2D =
         finalFont.getStringBounds(char.toString(), FontRenderContext(AffineTransform(), true, true))
 
-    init {
-        generateTexture()
-    }
-
-    private fun generateTexture() {
+    private fun generateTexture(identifier: Identifier) {
         val bufferedImage =
-            BufferedImage(ceil(dimensions.width).toInt(), ceil(dimensions.height).toInt(), BufferedImage.TYPE_INT_ARGB)
+            BufferedImage(ceil(dimensions.width).toInt().coerceAtLeast(1), ceil(dimensions.height).toInt().coerceAtLeast(1), BufferedImage.TYPE_INT_ARGB)
         bufferedImage.createGraphics().also {
             it.font = finalFont
             // Set the image background to transparent
@@ -47,7 +46,7 @@ class Glyph(val char: Char, val font: Font, fallbackFont: Font) {
             it.drawString(char.toString(), 0, it.fontMetrics.ascent)
             it.dispose()
         }
-        registerBufferedImageTexture(imageTex, bufferedImage)
+        registerBufferedImageTexture(identifier, bufferedImage)
     }
 
     companion object {
@@ -67,8 +66,8 @@ class Glyph(val char: Char, val font: Font, fallbackFont: Font) {
         fun registerTexture(identifier: Identifier, bytes: ByteArray) {
             try {
                 val data = BufferUtils.createByteBuffer(bytes.size).put(bytes).also { it.flip() }
-                val tex = NativeImageBackedTexture(NativeImage.read(data))
-                mc.execute { mc.textureManager.registerTexture(identifier, tex) }
+                val image = NativeImage.read(data)
+                mc.execute { mc.textureManager.registerTexture(identifier, NativeImageBackedTexture(image)) }
             } catch (e: Exception) {
                 e.printStackTrace()
             }

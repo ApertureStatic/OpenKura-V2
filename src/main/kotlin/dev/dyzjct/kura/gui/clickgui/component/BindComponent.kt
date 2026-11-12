@@ -3,13 +3,15 @@ package dev.dyzjct.kura.gui.clickgui.component
 import dev.dyzjct.kura.gui.clickgui.render.Alignment
 import dev.dyzjct.kura.gui.clickgui.render.DrawDelegate
 import dev.dyzjct.kura.gui.clickgui.render.DrawScope
+import dev.dyzjct.kura.module.AbstractModule
 import dev.dyzjct.kura.module.modules.client.ClickGui
-import dev.dyzjct.kura.utils.TimerUtils
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
 import org.lwjgl.glfw.GLFW
 import java.awt.Color
 
 class BindComponent(
-    private val module: dev.dyzjct.kura.module.AbstractModule,
+    private val module: AbstractModule,
     override var x: Float,
     override var y: Float,
     override var width: Float,

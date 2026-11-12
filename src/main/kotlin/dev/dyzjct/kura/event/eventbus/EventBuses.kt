@@ -2,9 +2,9 @@ package dev.dyzjct.kura.event.eventbus
 
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import dev.dyzjct.kura.system.util.collections.ArrayMap
-import dev.dyzjct.kura.system.util.interfaces.MinecraftWrapper
-import base.utils.concurrent.threads.ConcurrentScope
+import dev.dyzjct.kura.util.system.ArrayMap
+import dev.dyzjct.kura.util.interfaces.MinecraftWrapper
+import dev.dyzjct.kura.util.concurrent.ConcurrentScope
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 

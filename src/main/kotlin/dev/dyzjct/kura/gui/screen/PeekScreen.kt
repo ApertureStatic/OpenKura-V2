@@ -3,12 +3,13 @@ package dev.dyzjct.kura.gui.screen
 import com.mojang.blaze3d.systems.RenderSystem
 import dev.dyzjct.kura.module.modules.render.ToolTips
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine
-import base.utils.concurrent.threads.runSafe
+import dev.dyzjct.kura.util.concurrent.runSafe
 import net.minecraft.block.Block
 import net.minecraft.block.EnderChestBlock
 import net.minecraft.block.ShulkerBoxBlock
 import net.minecraft.client.gui.DrawContext
 import net.minecraft.client.gui.screen.ingame.ShulkerBoxScreen
+import net.minecraft.component.DataComponentTypes
 import net.minecraft.entity.player.PlayerInventory
 import net.minecraft.inventory.SimpleInventory
 import net.minecraft.item.BlockItem
@@ -16,6 +17,7 @@ import net.minecraft.item.ItemStack
 import net.minecraft.screen.ShulkerBoxScreenHandler
 import net.minecraft.text.Text
 import net.minecraft.util.Identifier
+import net.minecraft.util.collection.DefaultedList
 import org.lwjgl.glfw.GLFW
 
 class PeekScreen(
@@ -33,19 +35,10 @@ class PeekScreen(
                 val itemFocused = focusedSlot.stack
 
                 if (ToolTips.hasItems(itemFocused) && ToolTips.middleClickOpen.value) {
-                    val itemNbt = itemFocused.nbt ?: return false
-
-                    if (!itemNbt.contains("BlockEntityTag")) return false
-                    val nbtEntityTag = itemNbt.getCompound("BlockEntityTag")
-
-                    if (!nbtEntityTag.contains("Items")) return false
-                    val nbtItems = nbtEntityTag.getList("Items", 10)
-
-                    val items = Array(27) { ItemStack.EMPTY }
-                    for (i in nbtItems.indices) {
-                        val nbtItem = nbtItems.getCompound(i)
-                        items[nbtItem.getByte("Slot").toInt()] = ItemStack.fromNbt(nbtItem)
-                    }
+                    val container = itemFocused.get(DataComponentTypes.CONTAINER) ?: return false
+                    val list = DefaultedList.ofSize(27, ItemStack.EMPTY)
+                    container.copyTo(list)
+                    val items = list.toTypedArray()
 
                     mc.setScreen(
                         PeekScreen(
@@ -69,8 +62,11 @@ class PeekScreen(
     override fun drawBackground(context: DrawContext, delta: Float, mouseX: Int, mouseY: Int) {
         when (block) {
             is ShulkerBoxBlock -> {
-                val colors = block.color?.colorComponents ?: floatArrayOf(1f, 1f, 1f)
-                RenderSystem.setShaderColor(colors[0], colors[1], colors[2], 1.0f)
+                val c = block.color?.entityColor ?: 0xFFFFFF
+                val r = (c shr 16 and 255) / 255f
+                val g = (c shr 8 and 255) / 255f
+                val b = (c and 255) / 255f
+                RenderSystem.setShaderColor(r, g, b, 1.0f)
             }
 
             is EnderChestBlock -> {
@@ -88,6 +84,6 @@ class PeekScreen(
     }
 
     companion object {
-        private val TEXTURE = Identifier("textures/container.png")
+        private val TEXTURE = Identifier.of("kura", "textures/container.png")
     }
 }

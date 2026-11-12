@@ -2,9 +2,9 @@ package dev.dyzjct.kura.module.modules.client
 
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.utils.animations.AnimationFlag
-import dev.dyzjct.kura.utils.animations.Easing
-import base.utils.concurrent.threads.runSafe
+import dev.dyzjct.kura.util.animation.AnimationFlag
+import dev.dyzjct.kura.util.animation.Easing
+import dev.dyzjct.kura.util.concurrent.runSafe
 
 object GameAnimation : Module(name = "GameAnimation", category = Category.CLIENT) {
     private var hotbarAnimation = AnimationFlag(Easing.OUT_CUBIC, 200.0f)

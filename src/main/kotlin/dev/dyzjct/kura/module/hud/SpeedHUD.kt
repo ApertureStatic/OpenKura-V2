@@ -1,7 +1,7 @@
 package dev.dyzjct.kura.module.hud
 
-import base.utils.chat.ChatUtil
-import base.utils.concurrent.threads.runSafe
+import dev.dyzjct.kura.util.chat.ChatUtil
+import dev.dyzjct.kura.util.concurrent.runSafe
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.manager.MovementManager
 import dev.dyzjct.kura.module.Category

@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(RenderTickCounter.class)
+@Mixin(RenderTickCounter.Dynamic.class)
 public class MixinRenderTickCounter {
     @Shadow
     public float lastFrameDuration;
@@ -19,8 +19,8 @@ public class MixinRenderTickCounter {
     @Shadow
     private long prevTimeMillis;
 
-    @Inject(method = "beginRenderTick", at = @At("HEAD"), cancellable = true)
-    private void beginRenderTick(long timeMillis, CallbackInfoReturnable<Integer> ci) {
+    @Inject(method = "beginRenderTick(JZ)I", at = @At("HEAD"), cancellable = true)
+    private void beginRenderTick(long timeMillis, boolean tick, CallbackInfoReturnable<Integer> ci) {
         this.lastFrameDuration = ((timeMillis - this.prevTimeMillis) / this.tickTime) * Kura.Companion.getTICK_TIMER();
         this.prevTimeMillis = timeMillis;
         this.tickDelta += this.lastFrameDuration;

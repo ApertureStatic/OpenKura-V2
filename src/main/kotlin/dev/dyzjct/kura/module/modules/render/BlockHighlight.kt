@@ -2,13 +2,13 @@ package dev.dyzjct.kura.module.modules.render
 
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.utils.animations.BlockEasingRender
-import dev.dyzjct.kura.utils.animations.Easing
-import base.utils.graphics.ESPRenderer
+import dev.dyzjct.kura.util.animation.BlockEasingRender
+import dev.dyzjct.kura.util.animation.Easing
+import dev.dyzjct.kura.util.graphics.ESPRenderer
 import net.minecraft.util.hit.BlockHitResult
 import net.minecraft.util.math.BlockPos
-import base.utils.math.scale
-import base.utils.math.toBox
+import dev.dyzjct.kura.util.math.scale
+import dev.dyzjct.kura.util.math.toBox
 import dev.dyzjct.kura.module.modules.misc.AirPlace
 import java.awt.Color
 

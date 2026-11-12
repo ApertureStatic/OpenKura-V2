@@ -1,8 +1,9 @@
 package dev.dyzjct.kura.manager
 
 import dev.dyzjct.kura.module.hud.NotificationHUD
-import dev.dyzjct.kura.utils.TimerUtils
-import dev.dyzjct.kura.utils.animations.Easing
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.animation.Easing
 import java.util.concurrent.CopyOnWriteArrayList
 
 object NotificationManager {

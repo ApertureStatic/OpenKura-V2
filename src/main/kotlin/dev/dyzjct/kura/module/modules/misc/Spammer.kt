@@ -2,7 +2,8 @@ package dev.dyzjct.kura.module.modules.misc
 
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.utils.TimerUtils
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
 import kotlin.random.Random
 
 object Spammer : Module(name = "Spammer", category = Category.MISC) {

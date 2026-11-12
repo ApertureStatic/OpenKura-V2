@@ -1,6 +1,6 @@
 package dev.dyzjct.kura.module.modules.misc
 
-import base.utils.screen.ScreenUtils.safeReturn
+import dev.dyzjct.kura.util.screen.ScreenUtils.safeReturn
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.event.events.input.MouseClickEvent

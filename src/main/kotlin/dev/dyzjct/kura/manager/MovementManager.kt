@@ -15,7 +15,7 @@ object MovementManager : AlwaysListening {
     fun onInit() {
         safeEventListener<PacketEvents.Receive>(Int.MAX_VALUE, true) { event ->
             if (event.packet is EntityVelocityUpdateS2CPacket) {
-                if (event.packet.id == player.id) {
+                if (event.packet.entityId == player.id) {
                     boostSpeed = hypot(
                         event.packet.velocityX / 8000.0,
                         event.packet.velocityZ / 8000.0
@@ -26,7 +26,7 @@ object MovementManager : AlwaysListening {
 
         safeEventListener<PacketEvents.PostReceive>(Int.MAX_VALUE, true) { event ->
             if (event.packet is EntityVelocityUpdateS2CPacket) {
-                if (event.packet.id == player.id) {
+                if (event.packet.entityId == player.id) {
                     boostSpeed = max(
                         boostSpeed, hypot(
                             event.packet.velocityX / 8000.0,

@@ -1,7 +1,7 @@
 package dev.dyzjct.kura.command.argument.impl
 
 import dev.dyzjct.kura.command.argument.Argument
-import dev.dyzjct.kura.system.util.interfaces.Alias
+import dev.dyzjct.kura.util.interfaces.Alias
 
 class StringArgument(
     index: Int,

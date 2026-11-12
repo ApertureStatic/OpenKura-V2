@@ -1,7 +1,7 @@
 package dev.dyzjct.kura.command.argument.impl
 
 import dev.dyzjct.kura.command.argument.Argument
-import dev.dyzjct.kura.utils.KeyUtil
+import dev.dyzjct.kura.util.player.KeyboardUtils
 
 class KeyArgument(index: Int) : Argument<Int>(index) {
     override fun complete(input: String): List<String> {
@@ -9,7 +9,7 @@ class KeyArgument(index: Int) : Argument<Int>(index) {
     }
 
     override fun convertToType(input: String): Int {
-        val keyCode = dev.dyzjct.kura.utils.KeyUtil.parseToKeyCode(input.uppercase())
+        val keyCode = dev.dyzjct.kura.util.player.KeyboardUtils.parseToKeyCode(input.uppercase())
 
         if (keyCode == -1) {
             throw Exception("Unknown key name")

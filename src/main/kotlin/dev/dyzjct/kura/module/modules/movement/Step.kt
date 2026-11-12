@@ -1,11 +1,13 @@
 package dev.dyzjct.kura.module.modules.movement
 
-import base.utils.concurrent.threads.runSafe
+import dev.dyzjct.kura.util.concurrent.runSafe
 import dev.dyzjct.kura.Kura
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.utils.TimerUtils
+import dev.dyzjct.kura.util.time.TimerUtils
 import net.minecraft.entity.Entity
+import net.minecraft.entity.LivingEntity
+import net.minecraft.entity.attribute.EntityAttributes
 import net.minecraft.entity.passive.HorseEntity
 import net.minecraft.entity.passive.LlamaEntity
 import net.minecraft.entity.passive.MuleEntity
@@ -17,6 +19,10 @@ object Step : Module(
     description = "Allows you to walk up full blocks instantly",
     category = Category.MOVEMENT
 ) {
+    private fun Entity.setStepHeight(value: Float) {
+        (this as? LivingEntity)?.getAttributeInstance(EntityAttributes.GENERIC_STEP_HEIGHT)?.baseValue = value.toDouble()
+    }
+
     private var mode = msetting("Mode", Mode.VANILLA)
     private var strict = bsetting("Strict", false)
     private var entityStep = bsetting("EntityStep", false)
@@ -35,29 +41,29 @@ object Step : Module(
                     player.controllingVehicle?.let {
                         entityRiding = it
                         if (entityStep.value) {
-                            it.stepHeight = stepHeight0.value
+                            it.setStepHeight(stepHeight0.value)
                         }
                     }
                 } else if (player.controllingVehicle == null) {
-                    player.stepHeight = stepHeight0.value
+                    player.setStepHeight(stepHeight0.value)
                 }
             } else {
                 if (player.isRiding && player.controllingVehicle != null) {
                     entityRiding = player.controllingVehicle
                     entityRiding?.let { entityRiding ->
                         if (entityRiding is HorseEntity || entityRiding is LlamaEntity || entityRiding is MuleEntity || entityRiding is PigEntity && player.controllingVehicle === entityRiding && entityRiding.canBeSaddled()) {
-                            entityRiding.stepHeight = 1f
+                            entityRiding.setStepHeight(1f)
                         } else {
-                            entityRiding.stepHeight = 0.5f
+                            entityRiding.setStepHeight(0.5f)
                         }
                     }
                 } else {
-                    player.stepHeight = 0.6f
+                    player.setStepHeight(0.6f)
                 }
             }
             when (mode.value) {
                 Mode.VANILLA -> {
-                    player.stepHeight = stepHeight0.value
+                    player.setStepHeight(stepHeight0.value)
                 }
 
                 Mode.PACKET -> {
@@ -87,7 +93,7 @@ object Step : Module(
 
     override fun onDisable() {
         runSafe {
-            player.stepHeight = 0.5f
+            player.setStepHeight(0.6f)
             if (timer.value) Kura.TICK_TIMER = 1f
         }
     }

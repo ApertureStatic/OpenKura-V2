@@ -1,18 +1,18 @@
 package dev.dyzjct.kura.module.modules.combat
 
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
-import base.utils.concurrent.threads.runSafe
-import base.utils.entity.EntityUtils
-import dev.dyzjct.kura.utils.extension.sendSequencedPacket
-import base.utils.math.distanceSqTo
+import dev.dyzjct.kura.util.concurrent.runSafe
+import dev.dyzjct.kura.util.entity.EntityUtils
+import dev.dyzjct.kura.util.extension.sendSequencedPacket
+import dev.dyzjct.kura.util.math.distanceSqTo
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbarNoCheck
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.utils.TimerUtils
-import dev.dyzjct.kura.utils.animations.sq
-import dev.dyzjct.kura.utils.extension.synchronized
-import dev.dyzjct.kura.utils.inventory.InventoryUtil
-import dev.dyzjct.kura.utils.inventory.InventoryUtil.findEmptySlots
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.extension.sq
+import dev.dyzjct.kura.util.extension.synchronized
+import dev.dyzjct.kura.util.inventory.InvUtils
+import dev.dyzjct.kura.util.inventory.findEmptySlots
 import net.minecraft.item.ItemStack
 import net.minecraft.item.Items
 import net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket
@@ -31,7 +31,7 @@ object AutoEXP : Module(
     private var updateController = bsetting("Update", false)
     private var shiftClick = bsetting("ShiftClick", true)
     private var packetClick = bsetting("PacketClick", true)
-    private var taskList = ConcurrentLinkedQueue<InventoryUtil.Task>()
+    private var taskList = ConcurrentLinkedQueue<InvUtils.Task>()
     private var doneSlots = ArrayList<Int>().synchronized()
     private var timerUtils = TimerUtils()
     private var packetTimer = TimerUtils()
@@ -78,7 +78,7 @@ object AutoEXP : Module(
             if (packetTimer.tickAndReset(packetDelay.value)) {
                 spoofHotbarNoCheck(Items.EXPERIENCE_BOTTLE) {
                     sendSequencedPacket(world) {
-                        PlayerInteractItemC2SPacket(Hand.MAIN_HAND, it)
+                        PlayerInteractItemC2SPacket(Hand.MAIN_HAND, it, player.yaw, 90f)
                     }
                 }
             }
@@ -131,13 +131,13 @@ object AutoEXP : Module(
             }
             if (target != -1) {
                 if (target in 1..4 || !shiftClick.value) {
-                    taskList.add(InventoryUtil.Task(slot, packetClick.value))
-                    taskList.add(InventoryUtil.Task(target, packetClick.value))
+                    taskList.add(InvUtils.Task(slot, packetClick.value))
+                    taskList.add(InvUtils.Task(target, packetClick.value))
                 } else {
-                    taskList.add(InventoryUtil.Task(slot, true, packetClick.value))
+                    taskList.add(InvUtils.Task(slot, true, packetClick.value))
                 }
                 if (updateController.value) {
-                    taskList.add(InventoryUtil.Task())
+                    taskList.add(InvUtils.Task())
                 }
             }
         }

@@ -1,11 +1,11 @@
 package dev.dyzjct.kura.module.modules.player
 
-import dev.dyzjct.kura.utils.block.BlockUtil
-import dev.dyzjct.kura.utils.block.BlockUtil.checkNearBlocksExtended
-import base.utils.entity.EntityUtils.spoofSneak
-import base.utils.inventory.slot.firstItem
-import base.utils.inventory.slot.hotbarSlots
-import base.utils.math.toVec3dCenter
+import dev.dyzjct.kura.util.world.BlockUtil
+import dev.dyzjct.kura.util.world.BlockUtil.checkNearBlocksExtended
+import dev.dyzjct.kura.util.entity.EntityUtils.spoofSneak
+import dev.dyzjct.kura.util.inventory.slot.firstItem
+import dev.dyzjct.kura.util.inventory.slot.hotbarSlots
+import dev.dyzjct.kura.util.math.toVec3dCenter
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.event.eventbus.StageType
 import dev.dyzjct.kura.event.eventbus.safeEventListener
@@ -16,9 +16,10 @@ import dev.dyzjct.kura.module.hud.SpeedHUD.speed
 import dev.dyzjct.kura.module.modules.render.PlaceRender
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine
 import dev.dyzjct.kura.system.render.graphic.Render3DEngine
-import dev.dyzjct.kura.utils.TimerUtils
-import dev.dyzjct.kura.utils.inventory.HotbarSlot
-import dev.dyzjct.kura.utils.rotation.RotationUtils.getRotationToVec2f
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.inventory.HotbarSlot
+import dev.dyzjct.kura.util.player.RotationUtils.getRotationToVec2f
 import net.minecraft.item.BlockItem
 import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket
 import net.minecraft.util.ActionResult

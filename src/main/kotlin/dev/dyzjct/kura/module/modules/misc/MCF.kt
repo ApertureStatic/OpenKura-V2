@@ -5,8 +5,8 @@ import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.event.events.input.MouseClickEvent
 import dev.dyzjct.kura.event.eventbus.safeEventListener
-import base.utils.chat.ChatUtil
-import base.utils.screen.ScreenUtils.safeReturn
+import dev.dyzjct.kura.util.chat.ChatUtil
+import dev.dyzjct.kura.util.screen.ScreenUtils.safeReturn
 import net.minecraft.entity.player.PlayerEntity
 
 object MCF : Module(

@@ -3,8 +3,9 @@ package dev.dyzjct.kura.module.modules.combat
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.utils.TimerUtils
-import dev.dyzjct.kura.utils.inventory.InventoryUtil.inventoryAndHotbarSlots
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.inventory.InvUtils.inventoryAndHotbarSlots
 import net.minecraft.client.gui.screen.ingame.InventoryScreen
 import net.minecraft.item.Item
 import net.minecraft.item.ItemStack

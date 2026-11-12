@@ -1,7 +1,7 @@
 package dev.dyzjct.kura.manager
 
-import base.utils.concurrent.threads.defaultScope
-import base.utils.math.distanceSqToCenter
+import dev.dyzjct.kura.util.concurrent.defaultScope
+import dev.dyzjct.kura.util.math.distanceSqToCenter
 import dev.dyzjct.kura.event.eventbus.AlwaysListening
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.event.eventbus.safeBackGroundTaskListener
@@ -9,9 +9,10 @@ import dev.dyzjct.kura.event.events.TickEvent
 import dev.dyzjct.kura.module.modules.render.ChestESP
 import dev.dyzjct.kura.module.modules.render.PortalESP
 import dev.dyzjct.kura.module.modules.render.Xray
-import dev.dyzjct.kura.utils.TimerUtils
-import dev.dyzjct.kura.utils.extension.sendSequencedPacket
-import dev.dyzjct.kura.utils.extension.sq
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.extension.sendSequencedPacket
+import dev.dyzjct.kura.util.extension.sq
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import net.minecraft.block.Block

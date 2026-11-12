@@ -3,22 +3,22 @@ package dev.dyzjct.kura.system.render.newfont
 import net.minecraft.util.Identifier
 import java.util.*
 
-class Texture : Identifier {
-    constructor(path: String) : super("base", validatePath(path))
-    constructor(i: Identifier) : super(i.namespace, i.path)
+typealias Texture = Identifier
 
-    companion object {
-        fun validatePath(path: String): String {
-            if (isValid(path)) {
-                return path
-            }
-            val ret = StringBuilder()
-            for (c in path.lowercase(Locale.getDefault()).toCharArray()) {
-                if (isPathCharacterValid(c)) {
-                    ret.append(c)
-                }
-            }
-            return ret.toString()
+fun Texture(path: String): Identifier {
+    return Identifier.of("base", validateTexturePath(path))
+}
+
+fun Texture(i: Identifier): Identifier {
+    return i
+}
+
+fun validateTexturePath(path: String): String {
+    val ret = StringBuilder()
+    for (c in path.lowercase(Locale.ROOT).toCharArray()) {
+        if (Identifier.isPathCharacterValid(c)) {
+            ret.append(c)
         }
     }
+    return ret.toString()
 }

@@ -1,6 +1,6 @@
 package dev.dyzjct.kura.module.modules.render
 
-import base.utils.chat.ChatUtil
+import dev.dyzjct.kura.util.chat.ChatUtil
 import dev.dyzjct.kura.event.eventbus.safeConcurrentListener
 import dev.dyzjct.kura.event.events.TickEvent
 import dev.dyzjct.kura.module.Category

@@ -1,6 +1,6 @@
 package dev.dyzjct.kura.module.modules.movement
 
-import base.utils.screen.ScreenUtils.notWhiteListScreen
+import dev.dyzjct.kura.util.screen.ScreenUtils.notWhiteListScreen
 import dev.dyzjct.kura.gui.clickgui.ClickGuiScreen
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module

@@ -7,10 +7,7 @@ class RendererFontAdapter(fnt: Font, var size: Float) : FontAdapter {
     private val fontRenderer = FontRenderer(fnt, size.toInt())
 
     override fun drawString(matrices: MatrixStack, text: String, x: Float, y: Float, color: Int) {
-        var color1 = color
-        if (color1 and -0x4000000 == 0) {
-            color1 = color1 or -0x1000000
-        }
+        val color1 = color
         val a = (color1 shr 24 and 255).toFloat() / 255.0f
         val r = (color1 shr 16 and 255).toFloat() / 255.0f
         val g = (color1 shr 8 and 255).toFloat() / 255.0f
@@ -41,10 +38,7 @@ class RendererFontAdapter(fnt: Font, var size: Float) : FontAdapter {
     }
 
     override fun drawCenteredString(matrices: MatrixStack, text: String, x: Double, y: Double, color: Int) {
-        var color1 = color
-        if (color1 and -0x4000000 == 0) {
-            color1 = color1 or -0x1000000
-        }
+        val color1 = color
         val a = (color1 shr 24 and 255).toFloat() / 255.0f
         val r = (color1 shr 16 and 255).toFloat() / 255.0f
         val g = (color1 shr 8 and 255).toFloat() / 255.0f

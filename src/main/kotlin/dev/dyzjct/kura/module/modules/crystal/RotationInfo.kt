@@ -1,6 +1,6 @@
 package dev.dyzjct.kura.module.modules.crystal
 
-import base.utils.math.vector.Vec2f
+import dev.dyzjct.kura.util.math.vector.Vec2f
 
 class RotationInfo(var rotation: Vec2f) {
     fun update(rotation: Vec2f) {

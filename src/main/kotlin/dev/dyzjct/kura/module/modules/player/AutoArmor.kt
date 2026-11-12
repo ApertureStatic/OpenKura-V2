@@ -6,14 +6,13 @@ import dev.dyzjct.kura.module.modules.movement.ElytraFly
 import it.unimi.dsi.fastutil.objects.Object2IntMap
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
-import base.utils.concurrent.threads.runSafe
-import base.utils.inventory.InvUtils
+import dev.dyzjct.kura.util.concurrent.runSafe
+import dev.dyzjct.kura.util.inventory.InvUtils
 import net.minecraft.enchantment.Enchantment
 import net.minecraft.enchantment.EnchantmentHelper
 import net.minecraft.enchantment.Enchantments
 import net.minecraft.item.*
-import net.minecraft.registry.Registries
-import net.minecraft.util.Identifier
+import net.minecraft.registry.RegistryKey
 import java.util.*
 
 object AutoArmor : Module(
@@ -25,7 +24,7 @@ object AutoArmor : Module(
     private var elytraCheck by bsetting("ElytraCheck", true)
     private var delay = isetting("TickDelay", 1, 0, 5)
 
-    private val enchantments = Object2IntOpenHashMap<Enchantment>()
+    private val enchantments = Object2IntOpenHashMap<RegistryKey<Enchantment>>()
     private val armorPieces = arrayOfNulls<ArmorPiece>(4)
     private val helmet = ArmorPiece(3)
     private val chestplate = ArmorPiece(2)
@@ -44,20 +43,14 @@ object AutoArmor : Module(
         timer = 0
     }
 
-    fun getEnchantments(itemStack: ItemStack, enchantments: Object2IntMap<Enchantment>) {
+    fun getEnchantments(itemStack: ItemStack, enchantments: Object2IntMap<RegistryKey<Enchantment>>) {
         enchantments.clear()
         if (!itemStack.isEmpty) {
-            val listTag =
-                if (itemStack.item === Items.ENCHANTED_BOOK) EnchantedBookItem.getEnchantmentNbt(itemStack) else itemStack.enchantments
-            for (i in listTag.indices) {
-                val tag = listTag.getCompound(i)
-                Registries.ENCHANTMENT.getOrEmpty(Identifier.tryParse(tag.getString("id")))
-                    .ifPresent { enchantment: Enchantment? ->
-                        enchantments.put(
-                            enchantment,
-                            EnchantmentHelper.getLevel(Enchantments.BLAST_PROTECTION, itemStack)
-                        )
-                    }
+            val itemEnchantments = EnchantmentHelper.getEnchantments(itemStack)
+            for (entry in itemEnchantments.enchantmentEntries) {
+                entry.key.key.ifPresent { key ->
+                    enchantments.put(key, entry.intValue)
+                }
             }
         }
     }
@@ -109,7 +102,7 @@ object AutoArmor : Module(
     }
 
     private fun getItemSlotId(itemStack: ItemStack): Int {
-        return if (itemStack.item is ElytraItem) 2 else (itemStack.item as ArmorItem).slotType.entitySlotId
+        return if (itemStack.item is ElytraItem) 2 else (itemStack.item as ArmorItem).type.equipmentSlot.entitySlotId
     }
 
     private fun getScore(itemStack: ItemStack): Int {

@@ -1,12 +1,12 @@
 package dev.dyzjct.kura.module.modules.combat
 
-import base.utils.combat.getEntityTarget
-import base.utils.concurrent.threads.runSafe
-import base.utils.graphics.ESPRenderer
-import base.utils.inventory.slot.firstItem
-import base.utils.inventory.slot.hotbarSlots
-import base.utils.item.attackDamage
-import base.utils.math.distanceSqTo
+import dev.dyzjct.kura.util.combat.getEntityTarget
+import dev.dyzjct.kura.util.concurrent.runSafe
+import dev.dyzjct.kura.util.graphics.ESPRenderer
+import dev.dyzjct.kura.util.inventory.slot.firstItem
+import dev.dyzjct.kura.util.inventory.slot.hotbarSlots
+import dev.dyzjct.kura.util.inventory.attackDamage
+import dev.dyzjct.kura.util.math.distanceSqTo
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.manager.RotationManager.applyRotation
 import dev.dyzjct.kura.module.Category
@@ -15,9 +15,9 @@ import dev.dyzjct.kura.module.modules.client.CombatSystem
 import dev.dyzjct.kura.module.modules.client.CombatSystem.swing
 import dev.dyzjct.kura.module.modules.client.UiSetting
 import dev.dyzjct.kura.module.modules.crystal.AutoCrystal
-import dev.dyzjct.kura.utils.animations.sq
-import dev.dyzjct.kura.utils.inventory.HotbarSlot
-import dev.dyzjct.kura.utils.math.LagCompensator
+import dev.dyzjct.kura.util.extension.sq
+import dev.dyzjct.kura.util.inventory.HotbarSlot
+import dev.dyzjct.kura.util.math.TpsCalculator
 import net.minecraft.entity.Entity
 import net.minecraft.item.ShieldItem
 import net.minecraft.item.SwordItem
@@ -120,7 +120,7 @@ object KillAura : Module(name = "KillAura", category = Category.COMBAT) {
 
     private fun SafeClientEvent.delayCheck(): Boolean {
         var delay = 0.5f
-        delay /= LagCompensator.tickRate / 20
+        delay /= (TpsCalculator.tickRate / 20f)
         return player.getAttackCooldownProgress(delay) >= 1
     }
 

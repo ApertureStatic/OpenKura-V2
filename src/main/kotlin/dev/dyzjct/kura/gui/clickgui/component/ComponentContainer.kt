@@ -22,11 +22,11 @@ class ComponentContainer(
     }
 
     override fun renderDelegate(context: DrawContext, mouseX: Float, mouseY: Float) {
-        if (fillBackground) {
-            val x = elements.maxOf { it.x }
+        if (fillBackground && elements.isNotEmpty()) {
+            val x = elements.minOf { it.x }
             val y = elements.minOf { it.y }
-            val width = elements.maxOf { it.width }
-            val height = elements.maxOf { it.height }
+            val width = elements.maxOf { it.x + it.width } - x
+            val height = elements.maxOf { it.y + it.height } - y
 
             drawDelegate.drawReact(context.matrices, x, y, width, height, color)
         }

@@ -1,7 +1,7 @@
 package dev.dyzjct.kura.module.modules.movement
 
-import base.utils.concurrent.threads.runSafe
-import base.utils.entity.EntityUtils.getHealth
+import dev.dyzjct.kura.util.concurrent.runSafe
+import dev.dyzjct.kura.util.entity.EntityUtils.getHealth
 import com.mojang.authlib.GameProfile
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.event.events.PacketEvents

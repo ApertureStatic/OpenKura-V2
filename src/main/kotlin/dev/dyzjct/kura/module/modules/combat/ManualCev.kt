@@ -1,7 +1,7 @@
 package dev.dyzjct.kura.module.modules.combat
 
-import base.utils.chat.ChatUtil
-import base.utils.math.distanceSqToCenter
+import dev.dyzjct.kura.util.chat.ChatUtil
+import dev.dyzjct.kura.util.math.distanceSqToCenter
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.event.events.player.PlayerMotionEvent
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbarWithSetting
@@ -10,10 +10,11 @@ import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem.swing
 import dev.dyzjct.kura.module.modules.player.PacketMine
-import dev.dyzjct.kura.utils.TimerUtils
-import dev.dyzjct.kura.utils.animations.sq
-import dev.dyzjct.kura.utils.block.BlockUtil.canBreak
-import dev.dyzjct.kura.utils.extension.fastPos
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.extension.sq
+import dev.dyzjct.kura.util.world.BlockUtil.canBreak
+import dev.dyzjct.kura.util.extension.fastPos
 import net.minecraft.entity.decoration.EndCrystalEntity
 import net.minecraft.item.Items
 import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket

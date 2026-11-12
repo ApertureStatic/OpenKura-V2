@@ -2,7 +2,6 @@ package dev.dyzjct.kura.mixin.gui;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.dyzjct.kura.Kura;
-import dev.dyzjct.kura.KuraIdentifier;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -19,18 +18,12 @@ import org.spongepowered.asm.mixin.*;
 @Mixin(TitleScreen.class)
 public class MixinTitleScreen extends Screen {
     @Unique
-    private static final Identifier BackGround = new KuraIdentifier("background/longbg.png");
+    private static final Identifier BackGround = Identifier.of("kura", "background/longbg.png");
     @Final
     @Shadow
     private boolean doBackgroundFade;
     @Shadow
     private long backgroundFadeStart;
-    @Final
-    @Shadow
-    private static Identifier PANORAMA_OVERLAY;
-    @Final
-    @Shadow
-    private RotatingCubeMapRenderer backgroundRenderer;
 
 
     protected MixinTitleScreen(Text title) {

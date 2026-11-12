@@ -1,14 +1,15 @@
 package dev.dyzjct.kura.module.modules.movement
 
-import base.utils.chat.ChatUtil
+import dev.dyzjct.kura.util.chat.ChatUtil
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.event.events.TickEvent
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbarWithSetting
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.utils.TimerUtils
-import dev.dyzjct.kura.utils.extension.sendSequencedPacket
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.extension.sendSequencedPacket
 import net.minecraft.entity.EquipmentSlot
 import net.minecraft.item.ElytraItem
 import net.minecraft.item.Items
@@ -47,7 +48,7 @@ object StrictElytraFly : Module(
                             world
                         ) {
                             PlayerInteractItemC2SPacket(
-                                Hand.MAIN_HAND, it
+                                Hand.MAIN_HAND, it, player.yaw, player.pitch
                             )
                         }
                     }

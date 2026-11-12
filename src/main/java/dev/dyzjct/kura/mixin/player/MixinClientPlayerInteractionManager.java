@@ -26,19 +26,9 @@ public abstract class MixinClientPlayerInteractionManager implements IClientPlay
         new BlockEvent(pos, face).post();
     }
 
-    @Inject(method = "getReachDistance", at = @At("HEAD"), cancellable = true)
-    private void onGetReachDistance(CallbackInfoReturnable<Float> info) {
-        if (Reach.INSTANCE.isEnabled()) info.setReturnValue(Reach.INSTANCE.getRange().getValue());
-    }
-
-    @Inject(at = {@At("HEAD")}, method = {"hasExtendedReach()Z"}, cancellable = true)
-    private void hasExtendedReach(CallbackInfoReturnable<Boolean> cir) {
-        if (Reach.INSTANCE.isEnabled()) cir.setReturnValue(true);
-    }
-
     @Inject(method = "stopUsingItem", at = @At("HEAD"), cancellable = true)
     public void onStoppedUsingItem(PlayerEntity playerIn, CallbackInfo ci) {
-        if (playerIn.getActiveItem().getItem().isFood() || playerIn.getActiveItem().getItem() instanceof PotionItem) {
+        if (playerIn.getActiveItem().contains(net.minecraft.component.DataComponentTypes.FOOD) || playerIn.getActiveItem().getItem() instanceof PotionItem) {
             if (playerIn.isUsingItem() && BetterEat.INSTANCE.getPacketEat() && BetterEat.INSTANCE.isEnabled()) {
                 this.syncSelectedSlot();
                 playerIn.stopUsingItem();

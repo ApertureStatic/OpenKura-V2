@@ -40,7 +40,7 @@ public class MixinCamera {
     }
 
     @Inject(method = "clipToSpace", at = @At("HEAD"), cancellable = true)
-    private void onClipToSpace(double desiredCameraDistance, CallbackInfoReturnable<Double> info) {
+    private void onClipToSpace(float desiredCameraDistance, CallbackInfoReturnable<Float> info) {
         if (CameraClip.INSTANCE.isEnabled() && CameraClip.INSTANCE.getClip()) {
             info.setReturnValue(desiredCameraDistance);
         }

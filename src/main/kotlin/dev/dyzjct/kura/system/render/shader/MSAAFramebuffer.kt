@@ -118,11 +118,15 @@ class MSAAFramebuffer(samples: Int) : Framebuffer(true) {
         }
 
         fun use(drawAction: Runnable) {
-            use(16.coerceAtMost(MAX_SAMPLES), MinecraftClient.getInstance().framebuffer, drawAction)
+            use(Integer.highestOneBit(16.coerceAtMost(MAX_SAMPLES)), MinecraftClient.getInstance().framebuffer, drawAction)
         }
 
         fun use(samples: Int, mainBuffer: Framebuffer, drawAction: Runnable) {
             RenderSystem.assertOnRenderThreadOrInit()
+            if (samples < MIN_SAMPLES) {
+                drawAction.run()
+                return
+            }
             val msaaBuffer = getInstance(samples)
             msaaBuffer.resize(mainBuffer.textureWidth, mainBuffer.textureHeight, false)
             GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, mainBuffer.fbo)
@@ -137,27 +141,31 @@ class MSAAFramebuffer(samples: Int) : Framebuffer(true) {
                 msaaBuffer.textureWidth,
                 msaaBuffer.textureHeight,
                 GL30C.GL_COLOR_BUFFER_BIT,
-                GL30C.GL_LINEAR
+                GL30C.GL_NEAREST
             )
             msaaBuffer.beginWrite(true)
-            drawAction.run()
-            msaaBuffer.endWrite()
-            GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, msaaBuffer.fbo)
-            GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, mainBuffer.fbo)
-            GlStateManager._glBlitFrameBuffer(
-                0,
-                0,
-                msaaBuffer.textureWidth,
-                msaaBuffer.textureHeight,
-                0,
-                0,
-                msaaBuffer.textureWidth,
-                msaaBuffer.textureHeight,
-                GL30C.GL_COLOR_BUFFER_BIT,
-                GL30C.GL_LINEAR
-            )
-            msaaBuffer.clear(false)
-            mainBuffer.beginWrite(false)
+            try {
+                drawAction.run()
+                msaaBuffer.endWrite()
+                GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, msaaBuffer.fbo)
+                GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, mainBuffer.fbo)
+                GlStateManager._glBlitFrameBuffer(
+                    0,
+                    0,
+                    msaaBuffer.textureWidth,
+                    msaaBuffer.textureHeight,
+                    0,
+                    0,
+                    msaaBuffer.textureWidth,
+                    msaaBuffer.textureHeight,
+                    GL30C.GL_COLOR_BUFFER_BIT,
+                    GL30C.GL_NEAREST
+                )
+                msaaBuffer.clear(false)
+            } finally {
+                msaaBuffer.endWrite()
+                mainBuffer.beginWrite(false)
+            }
         }
     }
 }

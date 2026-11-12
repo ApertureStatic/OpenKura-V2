@@ -1,10 +1,9 @@
 package dev.dyzjct.kura.system.render.newfont
 
-import com.mojang.blaze3d.platform.GlStateManager
 import com.mojang.blaze3d.systems.RenderSystem
 import dev.dyzjct.kura.Kura
 import dev.dyzjct.kura.module.modules.client.Colors
-import dev.dyzjct.kura.utils.animations.MathUtils.roundToDecimal
+import dev.dyzjct.kura.util.math.MathUtils.roundToDecimal
 import net.minecraft.client.render.*
 import net.minecraft.client.util.math.MatrixStack
 import net.minecraft.util.Util
@@ -46,36 +45,50 @@ class FontRenderer(val f: Font, val size: Int) {
         var r1 = r
         var g1 = g
         var b1 = b
-        matrices.push()
-        matrices.translate(roundedX, roundedY, 0f)
-        matrices.scale(0.25f, 0.25f, 1f)
-        RenderSystem.enableBlend()
-        RenderSystem.defaultBlendFunc()
-        // RenderSystem.enableTexture();
-        RenderSystem.disableCull()
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR)
-        RenderSystem.setShader { GameRenderer.getPositionTexColorProgram() }
-        val bufferBuilder = Tessellator.getInstance().buffer
         var isInSelector = false
-        for (c in s.toCharArray()) {
-            if (isInSelector) {
-                val upper = c.toString().uppercase(Locale.getDefault())[0]
-                val color = colorMap[upper] ?: 0xFFFFFF
-                r1 = (color shr 16 and 255).toFloat() / 255.0f
-                g1 = (color shr 8 and 255).toFloat() / 255.0f
-                b1 = (color and 255).toFloat() / 255.0f
-                isInSelector = false
-                continue
+        if (s.isEmpty()) return
+        val blend = GL11.glIsEnabled(GL11.GL_BLEND)
+        val cull = GL11.glIsEnabled(GL11.GL_CULL_FACE)
+        val shaderColor = RenderSystem.getShaderColor().copyOf()
+        matrices.push()
+        try {
+            matrices.translate(roundedX, roundedY, 0f)
+            matrices.scale(0.25f, 0.25f, 1f)
+            RenderSystem.enableBlend()
+            RenderSystem.defaultBlendFunc()
+            RenderSystem.disableCull()
+            RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
+            RenderSystem.setShader { GameRenderer.getPositionTexColorProgram() }
+            for (c in s.toCharArray()) {
+                if (isInSelector) {
+                    val upper = c.uppercaseChar()
+                    val color = colorMap[upper]
+                    if (upper == 'R') {
+                        r1 = r
+                        g1 = g
+                        b1 = b
+                    } else if (color != null) {
+                        r1 = (color shr 16 and 255) / 255f
+                        g1 = (color shr 8 and 255) / 255f
+                        b1 = (color and 255) / 255f
+                    }
+                    isInSelector = false
+                    continue
+                }
+                if (c == '§') {
+                    isInSelector = true
+                    continue
+                }
+                val matrix = matrices.peek().positionMatrix
+                val prevWidth = drawChar(matrix, c, r1, g1, b1, a)
+                matrices.translate(prevWidth, 0.0, 0.0)
             }
-            if (c == '§') {
-                isInSelector = true
-                continue
-            }
-            val matrix = matrices.peek().positionMatrix ?: return
-            val prevWidth = drawChar(bufferBuilder, matrix, c, r1, g1, b1, a)
-            matrices.translate(prevWidth, 0.0, 0.0)
+        } finally {
+            matrices.pop()
+            if (cull) RenderSystem.enableCull() else RenderSystem.disableCull()
+            if (blend) RenderSystem.enableBlend() else RenderSystem.disableBlend()
+            RenderSystem.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2], shaderColor[3])
         }
-        matrices.pop()
     }
 
     fun drawGradientString(matrices: MatrixStack, s: String, x: Float, y: Float, offset: Int) {
@@ -84,26 +97,34 @@ class FontRenderer(val f: Font, val size: Int) {
         var r1: Float
         var g1: Float
         var b1: Float
+        if (s.isEmpty()) return
+        val blend = GL11.glIsEnabled(GL11.GL_BLEND)
+        val cull = GL11.glIsEnabled(GL11.GL_CULL_FACE)
+        val shaderColor = RenderSystem.getShaderColor().copyOf()
         matrices.push()
-        matrices.translate(roundedX, roundedY, 0f)
-        matrices.scale(0.25f, 0.25f, 1f)
-        RenderSystem.enableBlend()
-        RenderSystem.defaultBlendFunc()
-        // RenderSystem.enableTexture();
-        RenderSystem.disableCull()
-        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR)
-        RenderSystem.setShader { GameRenderer.getPositionTexColorProgram() }
-        val bufferBuilder = Tessellator.getInstance().buffer
-        for ((num, c) in s.toCharArray().withIndex()) {
-            val color = Colors.getColor(num * offset).rgb
-            r1 = (color shr 16 and 255).toFloat() / 255.0f
-            g1 = (color shr 8 and 255).toFloat() / 255.0f
-            b1 = (color and 255).toFloat() / 255.0f
-            val matrix = matrices.peek().positionMatrix ?: return
-            val prevWidth = drawChar(bufferBuilder, matrix, c, r1, g1, b1, 1f)
-            matrices.translate(prevWidth, 0.0, 0.0)
+        try {
+            matrices.translate(roundedX, roundedY, 0f)
+            matrices.scale(0.25f, 0.25f, 1f)
+            RenderSystem.enableBlend()
+            RenderSystem.defaultBlendFunc()
+            RenderSystem.disableCull()
+            RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
+            RenderSystem.setShader { GameRenderer.getPositionTexColorProgram() }
+            for ((num, c) in stripControlCodes(s).withIndex()) {
+                val color = Colors.getColor(num * offset).rgb
+                r1 = (color shr 16 and 255).toFloat() / 255.0f
+                g1 = (color shr 8 and 255).toFloat() / 255.0f
+                b1 = (color and 255).toFloat() / 255.0f
+                val matrix = matrices.peek().positionMatrix
+                val prevWidth = drawChar(matrix, c, r1, g1, b1, 1f)
+                matrices.translate(prevWidth, 0.0, 0.0)
+            }
+        } finally {
+            matrices.pop()
+            if (cull) RenderSystem.enableCull() else RenderSystem.disableCull()
+            if (blend) RenderSystem.enableBlend() else RenderSystem.disableBlend()
+            RenderSystem.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2], shaderColor[3])
         }
-        matrices.pop()
     }
 
     private fun stripControlCodes(`in`: String): String {
@@ -135,7 +156,7 @@ class FontRenderer(val f: Font, val size: Int) {
     fun trimStringToWidth(t: String, maxWidth: Float): String {
         val sb = StringBuilder()
         for (c in t.toCharArray()) {
-            if (getStringWidth(sb.toString() + c) >= maxWidth) {
+            if (getStringWidth(sb.toString() + c) > maxWidth) {
                 return sb.toString()
             }
             sb.append(c)
@@ -157,7 +178,6 @@ class FontRenderer(val f: Font, val size: Int) {
     }
 
     private fun drawChar(
-        bufferBuilder: BufferBuilder,
         matrix: Matrix4f,
         c: Char,
         r: Float,
@@ -169,14 +189,12 @@ class FontRenderer(val f: Font, val size: Int) {
         RenderSystem.setShaderTexture(0, glyph.imageTex)
         val height = glyph.dimensions.height.toFloat()
         val width = glyph.dimensions.width.toFloat()
-        GL11.glEnable(GL11.GL_LINE_SMOOTH)
-        bufferBuilder.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR)
-        bufferBuilder.vertex(matrix, 0f, height, 0f).texture(0f, 1f).color(r, g, b, a).next()
-        bufferBuilder.vertex(matrix, width, height, 0f).texture(1f, 1f).color(r, g, b, a).next()
-        bufferBuilder.vertex(matrix, width, 0f, 0f).texture(1f, 0f).color(r, g, b, a).next()
-        bufferBuilder.vertex(matrix, 0f, 0f, 0f).texture(0f, 0f).color(r, g, b, a).next()
+        val bufferBuilder = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR)
+        bufferBuilder.vertex(matrix, 0f, height, 0f).texture(0f, 1f).color(r, g, b, a)
+        bufferBuilder.vertex(matrix, width, height, 0f).texture(1f, 1f).color(r, g, b, a)
+        bufferBuilder.vertex(matrix, width, 0f, 0f).texture(1f, 0f).color(r, g, b, a)
+        bufferBuilder.vertex(matrix, 0f, 0f, 0f).texture(0f, 0f).color(r, g, b, a)
         BufferRenderer.drawWithGlobalProgram(bufferBuilder.end())
-        GL11.glDisable(GL11.GL_LINE_SMOOTH)
         return width.toDouble()
     }
 

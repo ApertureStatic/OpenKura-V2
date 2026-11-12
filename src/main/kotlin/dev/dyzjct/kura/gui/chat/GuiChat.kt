@@ -36,9 +36,9 @@ open class GuiChat(startString: String, historybuffer: String, sentHistoryCursor
     }
 
     override fun charTyped(typedChar: Char, keyCode: Int): Boolean {
-        this.messageHistorySize = cursor
+        this.messageHistoryIndex = cursor
         super.charTyped(typedChar, keyCode)
-        cursor = this.messageHistorySize
+        cursor = this.messageHistoryIndex
 
         if (!textInput.startsWith(Kura.commandPrefix.value)) {
             val newGUI: ChatScreen = object : ChatScreen(textInput) {
@@ -46,9 +46,9 @@ open class GuiChat(startString: String, historybuffer: String, sentHistoryCursor
 
                 @Throws(IOException::class)
                 override fun charTyped(typedChar: Char, keyCode: Int): Boolean {
-                    this.messageHistorySize = cursor
+                    this.messageHistoryIndex = cursor
                     super.charTyped(typedChar, keyCode)
-                    cursor = this.messageHistorySize
+                    cursor = this.messageHistoryIndex
                     return true
                 }
             }
@@ -124,7 +124,7 @@ open class GuiChat(startString: String, historybuffer: String, sentHistoryCursor
                 s,
                 textX,
                 completeBorderY + (chatField.textRenderer.fontHeight + 2) * index,
-                0xFFFFFF,
+                -1,
                 false,
                 context.matrices.peek().positionMatrix,
                 context.vertexConsumers,
@@ -158,31 +158,28 @@ open class GuiChat(startString: String, historybuffer: String, sentHistoryCursor
         }
         RenderSystem.setShader { GameRenderer.getPositionColorProgram() }
         val tessellator = Tessellator.getInstance()
-        val bufferBuilder = tessellator.buffer
+        val bufferBuilder = tessellator.begin(VertexFormat.DrawMode.DEBUG_LINE_STRIP, VertexFormats.POSITION_COLOR)
         GL11.glEnable(GL_LINE_SMOOTH)
-        bufferBuilder.begin(VertexFormat.DrawMode.DEBUG_LINE_STRIP, VertexFormats.POSITION_COLOR)
         RenderSystem.lineWidth(1f)
         Render2DEngine.setupRender()
         //RENDER TASK
-        bufferBuilder.vertex(chatField.x - 2.0, chatField.y - 2.0, 0.0).color(0.8f, 0.1f, 0f, 1f).next()
-        bufferBuilder.vertex(chatField.x + chatField.width - 2.0, chatField.y - 2.0, 0.0).color(0.8f, 0.1f, 0f, 1f)
-            .next()
+        bufferBuilder.vertex((chatField.x - 2.0).toFloat(), (chatField.y - 2.0).toFloat(), 0f).color(0.8f, 0.1f, 0f, 1f)
+        bufferBuilder.vertex((chatField.x + chatField.width - 2.0).toFloat(), (chatField.y - 2.0).toFloat(), 0f).color(0.8f, 0.1f, 0f, 1f)
 
-        bufferBuilder.vertex(chatField.x + this.chatField.width - 2.0, chatField.y - 2.0, 0.0).color(0.8f, 0.1f, 0f, 1f)
-            .next()
+        bufferBuilder.vertex((chatField.x + this.chatField.width - 2.0).toFloat(), (chatField.y - 2.0).toFloat(), 0f).color(0.8f, 0.1f, 0f, 1f)
         bufferBuilder.vertex(
-            chatField.x + chatField.width - 2.0, chatField.y + chatField.height - 2.0, 0.0
-        ).color(0.8f, 0.1f, 0f, 1f).next()
+            (chatField.x + chatField.width - 2.0).toFloat(), (chatField.y + chatField.height - 2.0).toFloat(), 0f
+        ).color(0.8f, 0.1f, 0f, 1f)
 
         bufferBuilder.vertex(
-            chatField.x + chatField.width - 2.0, chatField.y + chatField.height - 2.0, 0.0
-        ).color(0.8f, 0.1f, 0f, 1f).next()
-        bufferBuilder.vertex(chatField.x - 2.0, chatField.y + this.chatField.height - 2.0, 0.0)
-            .color(0.8f, 0.1f, 0f, 1f).next()
+            (chatField.x + chatField.width - 2.0).toFloat(), (chatField.y + chatField.height - 2.0).toFloat(), 0f
+        ).color(0.8f, 0.1f, 0f, 1f)
+        bufferBuilder.vertex((chatField.x - 2.0).toFloat(), (chatField.y + this.chatField.height - 2.0).toFloat(), 0f)
+            .color(0.8f, 0.1f, 0f, 1f)
 
-        bufferBuilder.vertex(chatField.x - 2.0, chatField.y + this.chatField.height - 2.0, 0.0)
-            .color(0.8f, 0.1f, 0f, 1f).next()
-        bufferBuilder.vertex(chatField.x - 2.0, chatField.y - 2.0, 0.0).color(0.8f, 0.1f, 0f, 1f).next()
+        bufferBuilder.vertex((chatField.x - 2.0).toFloat(), (chatField.y + this.chatField.height - 2.0).toFloat(), 0f)
+            .color(0.8f, 0.1f, 0f, 1f)
+        bufferBuilder.vertex((chatField.x - 2.0).toFloat(), (chatField.y - 2.0).toFloat(), 0f).color(0.8f, 0.1f, 0f, 1f)
         //END RENDER TASK
         BufferRenderer.drawWithGlobalProgram(bufferBuilder.end())
         GL11.glDisable(GL_LINE_SMOOTH)

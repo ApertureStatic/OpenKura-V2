@@ -8,7 +8,7 @@ import dev.dyzjct.kura.event.eventbus.safeEventListener
 import net.minecraft.entity.LivingEntity
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket
 import net.minecraft.util.math.Vec3d
-import base.utils.math.vector.Vec2f
+import dev.dyzjct.kura.util.math.vector.Vec2f
 
 object CrystalManager : AlwaysListening {
     var position: Vec3d = Vec3d.ZERO; private set

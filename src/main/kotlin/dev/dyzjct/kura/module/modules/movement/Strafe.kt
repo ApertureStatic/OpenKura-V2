@@ -7,10 +7,10 @@ import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.player.FreeCam
 import dev.dyzjct.kura.event.events.player.PlayerMoveEvent
 import dev.dyzjct.kura.event.eventbus.safeEventListener
-import base.utils.entity.EntityUtils
-import base.utils.entity.EntityUtils.baseMoveSpeed
-import base.utils.entity.EntityUtils.isInBurrow
-import base.utils.entity.EntityUtils.isInWeb
+import dev.dyzjct.kura.util.entity.EntityUtils
+import dev.dyzjct.kura.util.entity.EntityUtils.baseMoveSpeed
+import dev.dyzjct.kura.util.entity.EntityUtils.isInBurrow
+import dev.dyzjct.kura.util.entity.EntityUtils.isInWeb
 import net.minecraft.entity.effect.StatusEffects
 import kotlin.math.cos
 import kotlin.math.sin

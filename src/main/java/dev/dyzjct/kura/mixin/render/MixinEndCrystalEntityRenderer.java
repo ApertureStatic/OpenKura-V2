@@ -30,9 +30,9 @@ public class MixinEndCrystalEntityRenderer {
     public void onRenderPart(ModelPart modelPart, MatrixStack matrices, VertexConsumer vertices, int light, int overlay) {
         if (Chams.INSTANCE.isEnabled() && Chams.INSTANCE.getCrystals()) {
             Color clr = Chams.INSTANCE.getEntityColor(lastEntity);
-            modelPart.render(matrices, vertices, light, overlay, clr.getRed() / 255F, clr.getGreen() / 255F, clr.getBlue() / 255F, clr.getAlpha() / 255F);
+            modelPart.render(matrices, vertices, light, overlay, clr.getRGB());
             return;
         }
-        modelPart.render(matrices, vertices, light, overlay, 1f, 1f, 1f, 1f);
+        modelPart.render(matrices, vertices, light, overlay);
     }
 }

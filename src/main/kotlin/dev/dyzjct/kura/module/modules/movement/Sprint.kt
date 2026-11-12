@@ -4,7 +4,7 @@ import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.event.events.player.PlayerMotionEvent
 import dev.dyzjct.kura.event.eventbus.safeEventListener
-import base.utils.entity.EntityUtils
+import dev.dyzjct.kura.util.entity.EntityUtils
 
 object Sprint : Module(
     name = "Sprint",

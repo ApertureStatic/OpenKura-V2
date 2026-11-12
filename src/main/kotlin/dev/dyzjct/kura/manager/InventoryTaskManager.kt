@@ -1,8 +1,8 @@
 package dev.dyzjct.kura.manager
 
-import dev.dyzjct.kura.utils.inventory.ClickFuture
-import dev.dyzjct.kura.utils.inventory.InventoryTask
-import dev.dyzjct.kura.utils.inventory.StepFuture
+import dev.dyzjct.kura.util.inventory.ClickFuture
+import dev.dyzjct.kura.util.inventory.InventoryTask
+import dev.dyzjct.kura.util.inventory.StepFuture
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import dev.dyzjct.kura.event.events.ConnectionEvent
 import dev.dyzjct.kura.event.events.PacketEvents
@@ -11,9 +11,10 @@ import dev.dyzjct.kura.event.eventbus.AlwaysListening
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.event.eventbus.listener
 import dev.dyzjct.kura.event.eventbus.safeEventListener
-import base.utils.TickTimer
-import base.utils.inventory.InvUtils.removeHoldingItem
-import base.utils.math.TpsCalculator
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.inventory.InvUtils.removeHoldingItem
+import dev.dyzjct.kura.util.math.TpsCalculator
 import net.minecraft.network.packet.s2c.play.ScreenHandlerPropertyUpdateS2CPacket
 import net.minecraft.screen.ScreenHandlerContext
 import java.util.*

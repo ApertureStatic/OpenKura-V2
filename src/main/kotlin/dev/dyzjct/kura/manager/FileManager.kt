@@ -1,7 +1,7 @@
 package dev.dyzjct.kura.manager
 
-import base.utils.chat.ChatUtil
-import base.utils.concurrent.threads.IOScope
+import dev.dyzjct.kura.util.chat.ChatUtil
+import dev.dyzjct.kura.util.concurrent.IOScope
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser

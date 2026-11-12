@@ -2,7 +2,7 @@ package dev.dyzjct.kura.module.modules.combat
 
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import base.utils.concurrent.threads.runSafe
+import dev.dyzjct.kura.util.concurrent.runSafe
 import net.minecraft.item.BlockItem
 import net.minecraft.item.Items
 

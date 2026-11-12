@@ -11,7 +11,8 @@ import dev.dyzjct.kura.graphics.shaders.DrawShader
 import dev.dyzjct.kura.graphics.shaders.DynamicVAO
 import dev.dyzjct.kura.graphics.use
 import dev.dyzjct.kura.system.render.graphic.mask.DirectionMask
-import dev.dyzjct.kura.system.util.color.ColorRGB
+import dev.dyzjct.kura.util.color.ColorRGB
+import dev.dyzjct.kura.util.interfaces.tickDelta
 import net.minecraft.client.render.BufferRenderer
 import net.minecraft.client.render.Tessellator
 import net.minecraft.client.render.VertexFormat
@@ -127,7 +128,10 @@ object RenderUtils3D : AlwaysListening {
             putFloat((posX + translationX).toFloat())
             putFloat((posY + translationY).toFloat())
             putFloat((posZ + translationZ).toFloat())
-            putInt(color.rgba)
+            put(color.r.toByte())
+            put(color.g.toByte())
+            put(color.b.toByte())
+            put(color.a.toByte())
         }
         vertexSize++
     }
@@ -135,16 +139,23 @@ object RenderUtils3D : AlwaysListening {
     fun draw(mode: Int) {
         if (vertexSize == 0) return
 
-        DynamicVAO.POS3_COLOR.upload(vertexSize)
-
-//        NiggerShader.use {
-        DynamicVAO.POS3_COLOR.useVao {
-            glDrawArrays(mode, 0, vertexSize)
-            //glDrawElements(mode, DynamicVAO.buffer)
+        NiggerShader.use {
+            updateProjectionMatrix(Render3DEngine.lastProjMat)
+            updateModelViewMatrix(org.joml.Matrix4f(Render3DEngine.lastModMat).mul(Render3DEngine.lastWorldSpaceMatrix))
+            try {
+                DynamicVAO.POS3_COLOR.upload(vertexSize)
+                DynamicVAO.POS3_COLOR.useVao {
+                    if (mode == GL_QUADS) {
+                        for (start in 0 until vertexSize step 4) glDrawArrays(GL_TRIANGLE_FAN, start, 4)
+                    } else {
+                        glDrawArrays(mode, 0, vertexSize)
+                    }
+                }
+            } finally {
+                vertexSize = 0
+                DynamicVAO.buffer.clear()
+            }
         }
-//        }
-
-        vertexSize = 0
     }
 
     object NiggerShader : DrawShader(
@@ -153,96 +164,95 @@ object RenderUtils3D : AlwaysListening {
 
         fun drawBox(stack: MatrixStack, box: Box, color: ColorRGB, sides: Int) = use {
             updateMatrix()
-            Tessellator.getInstance().buffer.apply {
-                begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR)
+            Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR).apply {
                 if (sides and DirectionMask.DOWN != 0) {
                     vertex(
                         stack.peek().positionMatrix, box.minX.toFloat(), box.minY.toFloat(), box.maxZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.minX.toFloat(), box.minY.toFloat(), box.minZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.maxX.toFloat(), box.minY.toFloat(), box.minZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.maxX.toFloat(), box.minY.toFloat(), box.maxZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                 }
 
                 if (sides and DirectionMask.UP != 0) {
                     vertex(
                         stack.peek().positionMatrix, box.minX.toFloat(), box.maxY.toFloat(), box.minZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.minX.toFloat(), box.maxY.toFloat(), box.maxZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.maxX.toFloat(), box.maxY.toFloat(), box.maxZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.maxX.toFloat(), box.maxY.toFloat(), box.minZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                 }
 
                 if (sides and DirectionMask.NORTH != 0) {
                     vertex(
                         stack.peek().positionMatrix, box.minX.toFloat(), box.minY.toFloat(), box.minZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.minX.toFloat(), box.maxY.toFloat(), box.minZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.maxX.toFloat(), box.maxY.toFloat(), box.minZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.maxX.toFloat(), box.minY.toFloat(), box.minZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                 }
 
                 if (sides and DirectionMask.SOUTH != 0) {
                     vertex(
                         stack.peek().positionMatrix, box.maxX.toFloat(), box.minY.toFloat(), box.maxZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.maxX.toFloat(), box.maxY.toFloat(), box.maxZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.minX.toFloat(), box.maxY.toFloat(), box.maxZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.minX.toFloat(), box.minY.toFloat(), box.maxZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                 }
 
                 if (sides and DirectionMask.WEST != 0) {
                     vertex(
                         stack.peek().positionMatrix, box.minX.toFloat(), box.minY.toFloat(), box.maxZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.minX.toFloat(), box.maxY.toFloat(), box.maxZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.minX.toFloat(), box.maxY.toFloat(), box.minZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.minX.toFloat(), box.minY.toFloat(), box.minZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                 }
 
                 if (sides and DirectionMask.EAST != 0) {
                     vertex(
                         stack.peek().positionMatrix, box.maxX.toFloat(), box.minY.toFloat(), box.minZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.maxX.toFloat(), box.maxY.toFloat(), box.minZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.maxX.toFloat(), box.maxY.toFloat(), box.maxZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                     vertex(
                         stack.peek().positionMatrix, box.maxX.toFloat(), box.minY.toFloat(), box.maxZ.toFloat()
-                    ).color(color.rgba).next()
+                    ).color(color.toArgb())
                 }
                 BufferRenderer.draw(end())
             }
@@ -258,11 +268,14 @@ object RenderUtils3D : AlwaysListening {
         glHint(GL_LINE_SMOOTH_HINT, GL_NICEST)
         //GlStateManager.shadeModel(GL_SMOOTH)
         GlStateManager._enableBlend()
+        RenderSystem.defaultBlendFunc()
+        RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
         GlStateManager._depthMask(false)
     }
 
     fun releaseGL(matrix: MatrixStack) {
         GlStateManager._enableDepthTest()
+        RenderSystem.enableCull()
         GlStateManager._disableBlend()
         GlStateManager._depthMask(true)
         glDisable(GL32.GL_DEPTH_CLAMP)
@@ -283,23 +296,10 @@ object RenderUtils3D : AlwaysListening {
             partialTicks = mc.tickDelta
         }
 
-        safeEventListener<Render3DEvent> {
-            setTranslation(
-                -mc.entityRenderDispatcher.camera.pos.x,
-                -mc.entityRenderDispatcher.camera.pos.y,
-                -mc.entityRenderDispatcher.camera.pos.z
-            )
-        }
-
         safeEventListener<Render3DEvent>(Int.MAX_VALUE, true) {
-            val entity = mc.cameraEntity ?: player
-            val ticks = partialTicks
-            val x = entity.lastRenderX + (entity.x - entity.lastRenderX) * ticks
-            val y = entity.lastRenderY + (entity.y - entity.lastRenderY) * ticks
-            val z = entity.lastRenderZ + (entity.z - entity.lastRenderZ) * ticks
-            val camOffset = mc.cameraEntity?.pos ?: return@safeEventListener
-
-            camPos = Vec3d(x + camOffset.x, y + camOffset.y, z + camOffset.z)
+            partialTicks = it.tickDelta
+            camPos = mc.gameRenderer.camera.pos
+            setTranslation(-camPos.x, -camPos.y, -camPos.z)
         }
     }
 }

@@ -1,7 +1,7 @@
 package dev.dyzjct.kura.module.hud
 
 import dev.dyzjct.kura.KuraIdentifier
-import base.utils.chat.ChatUtil
+import dev.dyzjct.kura.util.chat.ChatUtil
 import com.mojang.blaze3d.systems.RenderSystem
 import dev.dyzjct.kura.gui.clickgui.ClickGuiScreen
 import dev.dyzjct.kura.gui.clickgui.HudEditorScreen
@@ -10,7 +10,7 @@ import dev.dyzjct.kura.module.HUDModule
 import dev.dyzjct.kura.module.modules.client.UiSetting
 import dev.dyzjct.kura.module.modules.client.UiSetting.Theme
 import dev.dyzjct.kura.module.modules.client.UiSetting.theme
-import dev.dyzjct.kura.utils.animations.Easing
+import dev.dyzjct.kura.util.animation.Easing
 import net.minecraft.client.gui.DrawContext
 import java.awt.Color
 
@@ -33,6 +33,7 @@ object Image : HUDModule(name = "Image", langName = "二次元小图片", catego
             Mode.Ayachinene -> ayachinene
             else -> mahiro
         }
+        val blend = org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_BLEND)
         try {
             val progress =
                 if (mc.currentScreen is ClickGuiScreen || mc.currentScreen is HudEditorScreen) Easing.IN_QUAD.inc(
@@ -41,29 +42,32 @@ object Image : HUDModule(name = "Image", langName = "二次元小图片", catego
                         UiSetting.animationLength
                     )
                 ) else Easing.IN_QUAD.dec(Easing.toDelta(startTime, UiSetting.animationLength))
-            if (progress > 0.0f) {
-                RenderSystem.disableBlend()
+            if (progress > 0.0f && scale > 0f) {
+                RenderSystem.enableBlend()
+                RenderSystem.defaultBlendFunc()
                 width = 302f * scale
                 height = 460f * scale
                 val animationX =
-                    if (animation == AnimationType.Center) x + ((302f - (302f * progress)) / 2) else if (animation == AnimationType.TopLeft || animation == AnimationType.DownLeft) x else x + (302f - (302f * progress))
+                    if (animation == AnimationType.Center) x + ((width - width * progress) / 2) else if (animation == AnimationType.TopLeft || animation == AnimationType.DownLeft) x else x + (width - width * progress)
                 val animationY =
-                    if (animation == AnimationType.Center) y + ((460f - (460f * progress)) / 2) else if (animation == AnimationType.TopLeft || animation == AnimationType.TopRight) y else y + (460f - (460f * progress))
+                    if (animation == AnimationType.Center) y + ((height - height * progress) / 2) else if (animation == AnimationType.TopLeft || animation == AnimationType.TopRight) y else y + (height - height * progress)
                 context.drawTexture(
                     img,
                     animationX.toInt(),
                     animationY.toInt(),
                     0F,
                     0F,
-                    (302f * progress * scale).toInt(),
-                    (460f * progress * scale).toInt(),
-                    (302 * progress * scale).toInt(),
-                    (460 * progress * scale).toInt()
+                    (width * progress).toInt().coerceAtLeast(1),
+                    (height * progress).toInt().coerceAtLeast(1),
+                    (width * progress).toInt().coerceAtLeast(1),
+                    (height * progress).toInt().coerceAtLeast(1)
                 )
-                RenderSystem.enableBlend()
+                RenderSystem.disableBlend()
             }
         } catch (e: Exception) {
             ChatUtil.sendNoSpamMessage("Image failed!!")
+        } finally {
+            if (blend) RenderSystem.enableBlend() else RenderSystem.disableBlend()
         }
     }
 

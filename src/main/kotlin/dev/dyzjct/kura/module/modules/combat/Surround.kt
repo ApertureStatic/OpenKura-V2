@@ -1,24 +1,25 @@
 package dev.dyzjct.kura.module.modules.combat
 
-import base.utils.TickTimer
-import base.utils.TimeUnit
-import base.utils.chat.ChatUtil
-import base.utils.combat.CrystalUtils
-import base.utils.concurrent.threads.onMainThread
-import base.utils.concurrent.threads.onMainThreadSafe
-import base.utils.concurrent.threads.runSafe
-import base.utils.concurrent.threads.runSynchronized
-import base.utils.entity.EntityUtils
-import base.utils.entity.EntityUtils.preventEntitySpawning
-import base.utils.entity.EntityUtils.spoofSneak
-import base.utils.hole.HoleType
-import base.utils.hole.SurroundUtils.betterPosition
-import base.utils.inventory.slot.firstBlock
-import base.utils.inventory.slot.hotbarSlots
-import base.utils.math.distanceSqTo
-import base.utils.math.isInSight
-import base.utils.math.vector.Vec2f
-import base.utils.world.*
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.time.TimeUnit
+import dev.dyzjct.kura.util.chat.ChatUtil
+import dev.dyzjct.kura.util.combat.CrystalUtils
+import dev.dyzjct.kura.util.concurrent.onMainThread
+import dev.dyzjct.kura.util.concurrent.onMainThreadSafe
+import dev.dyzjct.kura.util.concurrent.runSafe
+import dev.dyzjct.kura.util.concurrent.runSynchronized
+import dev.dyzjct.kura.util.entity.EntityUtils
+import dev.dyzjct.kura.util.entity.EntityUtils.preventEntitySpawning
+import dev.dyzjct.kura.util.entity.EntityUtils.spoofSneak
+import dev.dyzjct.kura.util.world.hole.HoleType
+import dev.dyzjct.kura.util.world.hole.SurroundUtils.betterPosition
+import dev.dyzjct.kura.util.inventory.slot.firstBlock
+import dev.dyzjct.kura.util.inventory.slot.hotbarSlots
+import dev.dyzjct.kura.util.math.distanceSqTo
+import dev.dyzjct.kura.util.math.isInSight
+import dev.dyzjct.kura.util.math.vector.Vec2f
+import dev.dyzjct.kura.util.world.*
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.event.eventbus.listener
 import dev.dyzjct.kura.event.eventbus.safeEventListener
@@ -40,14 +41,13 @@ import dev.dyzjct.kura.module.modules.crystal.CrystalHelper.realSpeed
 import dev.dyzjct.kura.module.modules.movement.Step
 import dev.dyzjct.kura.module.modules.player.PacketMine
 import dev.dyzjct.kura.module.modules.render.PlaceRender
-import dev.dyzjct.kura.system.util.collections.EnumMap
-import dev.dyzjct.kura.utils.TimerUtils
-import dev.dyzjct.kura.utils.extension.fastPos
-import dev.dyzjct.kura.utils.extension.sendSequencedPacket
-import dev.dyzjct.kura.utils.extension.sq
-import dev.dyzjct.kura.utils.extension.synchronized
-import dev.dyzjct.kura.utils.inventory.HotbarSlot
-import dev.dyzjct.kura.utils.rotation.RotationUtils.getRotationToVec2f
+import dev.dyzjct.kura.util.extension.EnumMap
+import dev.dyzjct.kura.util.extension.fastPos
+import dev.dyzjct.kura.util.extension.sendSequencedPacket
+import dev.dyzjct.kura.util.extension.sq
+import dev.dyzjct.kura.util.extension.synchronized
+import dev.dyzjct.kura.util.inventory.HotbarSlot
+import dev.dyzjct.kura.util.player.RotationUtils.getRotationToVec2f
 import it.unimi.dsi.fastutil.longs.Long2LongMaps
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
@@ -446,7 +446,7 @@ object Surround : Module(
                 )
             )
             blockState?.let {
-                val soundType = blockState.block.getSoundGroup(blockState)
+                val soundType = blockState.soundGroup
                 world.playSound(
                     player,
                     placeInfo.pos,

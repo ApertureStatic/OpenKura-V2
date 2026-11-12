@@ -2,15 +2,15 @@ package dev.dyzjct.kura.module.modules.crystal
 
 import dev.dyzjct.kura.event.eventbus.AlwaysListening
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
-import dev.dyzjct.kura.utils.block.BlockUtil.canSee
-import base.utils.combat.CrystalUtils
-import base.utils.math.distanceSqTo
-import base.utils.math.toBlockPos
-import base.utils.world.noCollision
+import dev.dyzjct.kura.util.world.BlockUtil.canSee
+import dev.dyzjct.kura.util.combat.CrystalUtils
+import dev.dyzjct.kura.util.math.distanceSqTo
+import dev.dyzjct.kura.util.math.toBlockPos
+import dev.dyzjct.kura.util.world.noCollision
 import dev.dyzjct.kura.manager.CombatManager
 import dev.dyzjct.kura.manager.EntityManager
-import dev.dyzjct.kura.utils.animations.fastFloor
-import dev.dyzjct.kura.utils.animations.sq
+import dev.dyzjct.kura.util.extension.fastFloor
+import dev.dyzjct.kura.util.extension.sq
 import net.minecraft.block.Block
 import net.minecraft.block.BlockState
 import net.minecraft.block.Blocks

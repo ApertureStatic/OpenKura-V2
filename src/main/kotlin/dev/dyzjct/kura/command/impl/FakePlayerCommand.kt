@@ -2,7 +2,7 @@ package dev.dyzjct.kura.command.impl
 
 import dev.dyzjct.kura.command.Command
 import dev.dyzjct.kura.module.modules.misc.FakePlayer
-import base.utils.chat.ChatUtil
+import dev.dyzjct.kura.util.chat.ChatUtil
 
 object FakePlayerCommand : Command("fakeplayer", arrayOf("fp"), "Fast Toggle FakePlayer Module") {
     init {

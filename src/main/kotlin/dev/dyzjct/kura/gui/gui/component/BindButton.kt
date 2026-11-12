@@ -4,7 +4,8 @@ import dev.dyzjct.kura.gui.gui.Panel
 import dev.dyzjct.kura.module.modules.client.ClickGui
 import dev.dyzjct.kura.module.modules.client.Colors
 import dev.dyzjct.kura.setting.IntegerSetting
-import dev.dyzjct.kura.utils.TimerUtils
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
 import net.minecraft.client.gui.DrawContext
 import org.lwjgl.glfw.GLFW

@@ -1,8 +1,8 @@
 package dev.dyzjct.kura.module
 
-import base.utils.Wrapper
-import base.utils.chat.ChatUtil
-import base.utils.sound.SoundPlayer
+import dev.dyzjct.kura.util.interfaces.Wrapper
+import dev.dyzjct.kura.util.chat.ChatUtil
+import dev.dyzjct.kura.util.sound.SoundPlayer
 import dev.dyzjct.kura.Kura
 import dev.dyzjct.kura.event.eventbus.ListenerOwner
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
@@ -21,8 +21,8 @@ import dev.dyzjct.kura.module.hud.NotificationHUD
 import dev.dyzjct.kura.module.modules.client.ClickGui
 import dev.dyzjct.kura.module.modules.client.Sound
 import dev.dyzjct.kura.setting.*
-import dev.dyzjct.kura.system.util.IDRegistry
-import dev.dyzjct.kura.system.util.color.ColorRGB
+import dev.dyzjct.kura.util.system.IDRegistry
+import dev.dyzjct.kura.util.color.ColorRGB
 import net.minecraft.client.gui.DrawContext
 import org.lwjgl.glfw.GLFW
 import java.awt.Color

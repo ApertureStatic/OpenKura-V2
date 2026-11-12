@@ -1,13 +1,13 @@
 package dev.dyzjct.kura.module.modules.client
 
-import base.utils.concurrent.threads.runSafe
+import dev.dyzjct.kura.util.concurrent.runSafe
 import dev.dyzjct.kura.gui.clickgui.ClickGuiScreen
 import dev.dyzjct.kura.gui.clickgui.HudEditorScreen
 import dev.dyzjct.kura.manager.FileManager.saveAll
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.hud.Image
-import dev.dyzjct.kura.utils.animations.Easing
+import dev.dyzjct.kura.util.animation.Easing
 import net.minecraft.client.util.InputUtil
 
 object ClickGui : Module(

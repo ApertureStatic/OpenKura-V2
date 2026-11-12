@@ -1,6 +1,6 @@
 package dev.dyzjct.kura.mixin.player;
 
-import base.utils.Wrapper;
+import dev.dyzjct.kura.util.interfaces.Wrapper;
 import com.mojang.authlib.GameProfile;
 import dev.dyzjct.kura.event.eventbus.StageType;
 import dev.dyzjct.kura.event.events.MovementPacketsEvent;

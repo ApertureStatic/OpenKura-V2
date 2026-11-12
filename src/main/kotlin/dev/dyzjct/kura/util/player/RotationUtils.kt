@@ -1,0 +1,254 @@
+package dev.dyzjct.kura.util.player
+
+import dev.dyzjct.kura.util.interfaces.MinecraftWrapper
+import dev.dyzjct.kura.util.entity.EntityUtils.eyePosition
+import dev.dyzjct.kura.util.math.toBlockPos
+import dev.dyzjct.kura.util.math.vector.Vec2f
+import dev.dyzjct.kura.util.world.getMiningSide
+import dev.dyzjct.kura.event.eventbus.AlwaysListening
+import dev.dyzjct.kura.event.eventbus.SafeClientEvent
+import dev.dyzjct.kura.event.eventbus.safeEventListener
+import dev.dyzjct.kura.event.events.PacketEvents
+import dev.dyzjct.kura.module.modules.movement.Blink
+import dev.dyzjct.kura.util.extension.toDegree
+import net.minecraft.client.network.ClientPlayerEntity
+import net.minecraft.entity.Entity
+import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket
+import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket
+import net.minecraft.util.math.Direction
+import net.minecraft.util.math.MathHelper
+import net.minecraft.util.math.Vec3d
+import net.minecraft.util.math.random.Random
+import kotlin.math.*
+
+object RotationUtils : AlwaysListening {
+    private var actualServerRotation = Rotation.ZERO
+    private var theoreticalServerRotation = Rotation.ZERO
+
+    fun calcAbsAngleDiff(a: Float, b: Float): Float {
+        return abs(a - b) % 180.0f
+    }
+
+    fun calcAngleDiff(a: Float, b: Float): Float {
+        val diff = a - b
+        return normalizeAngle(diff)
+    }
+
+    fun SafeClientEvent.faceEntityClosest(entity: Entity) {
+        val rotation = getRotationToEntityClosest(entity)
+        player.setRotation(rotation)
+    }
+
+    fun SafeClientEvent.getRelativeRotation(entity: Entity): Float {
+        return getRelativeRotation(entity.eyePosition)
+    }
+
+    fun SafeClientEvent.getRelativeRotation(posTo: Vec3d): Float {
+        return getRotationDiff(getRotationToVec2f(posTo), Vec2f.ofEntityRotation(player))
+    }
+
+    fun getRotationDiff(r1: Vec2f, r2: Vec2f): Float {
+        val r1Radians = r1.toRadians()
+        val r2Radians = r2.toRadians()
+        return acos(
+            cos(r1Radians.y) * cos(r2Radians.y) * cos(r1Radians.x - r2Radians.x) + sin(r1Radians.y) * sin(
+                r2Radians.y
+            )
+        ).toDegree()
+    }
+
+    fun SafeClientEvent.getRotationToEntityClosest(entity: Entity): Vec2f {
+        val box = entity.boundingBox
+        val eyePos = player.eyePosition
+
+        if (player.boundingBox.intersects(box)) {
+            return getRotationToVec2f(eyePos, box.center)
+        }
+
+        val x = eyePos.x.coerceIn(box.minX, box.maxX)
+        val y = eyePos.y.coerceIn(box.minY, box.maxY)
+        val z = eyePos.z.coerceIn(box.minZ, box.maxZ)
+
+        val hitVec = Vec3d(x, y, z)
+        return getRotationToVec2f(eyePos, hitVec)
+    }
+
+    fun SafeClientEvent.getRotationToEntity(entity: Entity): Vec2f {
+        return getRotationToVec2f(entity.pos)
+    }
+
+    fun SafeClientEvent.fovCheck(pos: Vec3d, fov: Float): Boolean {
+        return abs(normalizeAngle(player.yaw) - getRotationToVec2f(pos).x) <= fov
+    }
+
+    fun SafeClientEvent.getPlayerDirection(): Direction {
+        val directionNum = MathHelper.floor((player.renderYaw * 4.0f / 360.0f).toDouble() + 0.5) and 3
+        if (directionNum == 0) return Direction.SOUTH
+        if (directionNum == 1) return Direction.WEST
+        if (directionNum == 2) return Direction.NORTH
+        return Direction.EAST
+    }
+
+    fun SafeClientEvent.resetRotation(rotation: Vec2f?): Vec2f? {
+        if (rotation == null) return null
+        val yaw: Float = rotation.x + MathHelper.wrapDegrees(player.yaw - rotation.x)
+        val pitch: Float = player.pitch
+        return Vec2f(yaw, pitch)
+    }
+
+    fun SafeClientEvent.applySensitivityPatch(rotation: Vec2f, previousRotation: Vec2f): Vec2f {
+        val mouseSensitivity =
+            (mc.options.mouseSensitivity.value * (1 + Math.random() / 10000000) * 0.6f + 0.2f)
+        val multiplier = mouseSensitivity * mouseSensitivity * mouseSensitivity * 8.0f * 0.15
+        val yaw =
+            previousRotation.x + (((rotation.x - previousRotation.x) / multiplier).roundToInt() * multiplier).toFloat()
+        val pitch =
+            previousRotation.y + (((rotation.y - previousRotation.y) / multiplier).roundToInt() * multiplier).toFloat()
+        return Vec2f(yaw, MathHelper.clamp(pitch, -90f, 90f))
+    }
+
+    fun SafeClientEvent.getRotationToVec2f(posTo: Vec3d, side: Boolean = false): Vec2f {
+        var posToBetter: Vec3d? = null
+        if (side) getMiningSide(posTo.toBlockPos())?.let { sideDir ->
+            posToBetter = posTo.toBlockPos().offset(sideDir).toCenterPos()
+                .add(Vec3d(sideDir.opposite.vector.x * 0.5, sideDir.opposite.vector.y * 0.5, sideDir.opposite.vector.z * 0.5))
+        }
+        return getRotationToVec2f(
+            player.pos.add(0.0, player.getEyeHeight(player.pose).toDouble(), 0.0),
+            posToBetter ?: posTo
+        )
+    }
+
+    fun getRotationToVec2f(posFrom: Vec3d, posTo: Vec3d): Vec2f {
+        return getRotationTo(posTo.subtract(posFrom))
+    }
+
+    fun getRotationTo(posTo: Vec3d): Vec2f {
+        val x = posTo.x
+        val y = posTo.y
+        val z = posTo.z
+
+        val diffXZ = sqrt(x * x + z * z)
+
+        val yaw = normalizeAngle(Math.toDegrees(atan2(z, x)) - 90.0)
+        val pitch = normalizeAngle(Math.toDegrees(-atan2(y, diffXZ)))
+
+        return Vec2f(yaw.toFloat(), pitch.toFloat())
+    }
+
+    fun normalizeAngle(angleIn: Double): Double {
+        var angle = angleIn
+        angle %= 360.0
+        if (angle >= 180.0) angle -= 360.0
+        if (angle < -180.0) angle += 360.0
+        return angle
+    }
+
+    fun normalizeAngle(angleIn: Float): Float {
+        var angle = angleIn
+        angle %= 360.0f
+        if (angle >= 180.0f) angle -= 360.0f
+        else if (angle < -180.0f) angle += 360.0f
+        return angle
+    }
+
+    fun normalizeAnglePitch(angleIn: Float): Float {
+        var angle = angleIn
+        angle %= 180.0f
+        if (angle >= 90.0f) angle -= 180.0f
+        else if (angle < -90.0f) angle += 180.0f
+        return angle
+    }
+
+    fun ClientPlayerEntity.setRotation(rotation: Vec2f) {
+        this.setYaw(rotation.x)
+        this.setPitch(rotation.y)
+    }
+
+    fun ClientPlayerEntity.setYaw(yaw: Float) {
+        this.yaw += normalizeAngle(yaw - this.yaw)
+    }
+
+    fun ClientPlayerEntity.setPitch(pitch: Float) {
+        this.pitch = (this.pitch + normalizeAngle(pitch - this.pitch)).coerceIn(-90.0f, 90.0f)
+    }
+
+    fun ClientPlayerEntity.legitRotation(rotation: Vec2f): Vec2f {
+        return Vec2f(legitYaw(rotation.x), legitPitch(rotation.y))
+    }
+
+    fun ClientPlayerEntity.legitYaw(yaw: Float): Float {
+        return this.yaw + normalizeAngle(yaw - this.yaw)
+    }
+
+    fun ClientPlayerEntity.legitPitch(pitch: Float): Float {
+        return (this.pitch + normalizeAngle(pitch - this.pitch)).coerceIn(-90.0f, 90.0f)
+    }
+
+    val Direction.yaw: Float
+        get() = when (this) {
+            Direction.NORTH -> -180.0f
+            Direction.SOUTH -> 0.0f
+            Direction.EAST -> -90.0f
+            Direction.WEST -> 90.0f
+            else -> 0.0f
+        }
+
+    val gcd: Double
+        get() {
+            val f = MinecraftWrapper.mc.options.mouseSensitivity.value * 0.6F.toDouble() + 0.2F.toDouble()
+            return f * f * f * 8.0 * 0.15F
+        }
+
+    val serverRotation: Rotation
+        get() = if (Blink.packets.isNotEmpty()) theoreticalServerRotation else actualServerRotation
+
+    init {
+        safeEventListener<PacketEvents.Send> {
+            val rotation = when (val packet = it.packet) {
+                is PlayerMoveC2SPacket -> {
+                    if (!packet.changeLook) return@safeEventListener
+                    Rotation(packet.yaw, packet.pitch)
+                }
+                is PlayerPositionLookS2CPacket -> Rotation(packet.yaw, packet.pitch)
+                else -> return@safeEventListener
+            }
+
+            if (!it.cancelled) {
+                actualServerRotation = rotation
+            }
+            theoreticalServerRotation = rotation
+        }
+    }
+
+    fun rotMove(target: Float, current: Float, diff: Float): Float {
+        return rotMoveNoRandom(target, current, diff)
+    }
+
+    fun rotMoveNoRandom(target: Float, current: Float, diff: Float): Float {
+        var delta: Float
+        if (target > current) {
+            val dist1 = target - current
+            val dist2 = current + 360 - target
+            delta = if (dist1 > dist2) -current - 360 + target else dist1
+        } else if (target < current) {
+            val dist1 = current - target
+            val dist2 = target + 360 - current
+            delta = if (dist1 > dist2) current + 360 + target else -dist1
+        } else {
+            return current
+        }
+
+        delta = normalizeAngle(delta)
+
+        return if (abs(delta.toDouble()) < 0.1 * Math.random() + 0.1) {
+            current
+        } else if (abs(delta.toDouble()) <= diff) {
+            current + delta
+        } else {
+            if (delta < 0) current - diff
+            else if (delta > 0) current + diff
+            else current
+        }
+    }
+}

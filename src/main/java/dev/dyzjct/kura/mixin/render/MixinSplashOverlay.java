@@ -1,8 +1,7 @@
 package dev.dyzjct.kura.mixin.render;
 
-import base.utils.Wrapper;
+import dev.dyzjct.kura.util.interfaces.Wrapper;
 import com.mojang.blaze3d.systems.RenderSystem;
-import dev.dyzjct.kura.KuraIdentifier;
 import dev.dyzjct.kura.module.modules.client.LoadingMenu;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -25,11 +24,11 @@ import java.util.function.Consumer;
 @Mixin(SplashOverlay.class)
 public abstract class MixinSplashOverlay {
     @Unique
-    private static final Identifier GENSHIN_IMPACT = new KuraIdentifier("textures/genshin.png");
+    private static final Identifier GENSHIN_IMPACT = Identifier.of("kura", "textures/genshin.png");
     @Unique
-    private static final Identifier Kura = new KuraIdentifier("textures/kura.png");
+    private static final Identifier Kura = Identifier.of("kura", "textures/kura.png");
     @Unique
-    private static final Identifier Nullpoint = new KuraIdentifier("textures/nullpoint.png");
+    private static final Identifier Nullpoint = Identifier.of("kura", "textures/nullpoint.png");
 
     private static final MinecraftClient mc = Wrapper.getMinecraft();
     @Final

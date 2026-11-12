@@ -2,7 +2,7 @@ package dev.dyzjct.kura.gui.clickgui.component
 
 import dev.dyzjct.kura.gui.gui.Panel
 import dev.dyzjct.kura.setting.ColorSetting
-import dev.dyzjct.kura.utils.animations.MathUtils
+import dev.dyzjct.kura.util.math.MathUtils
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
 import dev.dyzjct.kura.gui.gui.component.SettingButton

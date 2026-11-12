@@ -1,12 +1,12 @@
 package dev.dyzjct.kura.event.eventbus
 
 import kotlinx.coroutines.launch
-import base.utils.ClassUtils.instance
-import base.utils.concurrent.threads.runSafe
-import base.utils.concurrent.threads.runSafeSuspend
-import dev.dyzjct.kura.system.util.interfaces.Nameable
-import base.utils.concurrent.threads.BackgroundScope
-import base.utils.concurrent.threads.ConcurrentScope
+import dev.dyzjct.kura.util.ClassUtils.instance
+import dev.dyzjct.kura.util.concurrent.runSafe
+import dev.dyzjct.kura.util.concurrent.runSafeSuspend
+import dev.dyzjct.kura.util.interfaces.Nameable
+import dev.dyzjct.kura.util.concurrent.BackgroundScope
+import dev.dyzjct.kura.util.concurrent.ConcurrentScope
 
 const val DEFAULT_LISTENER_PRIORITY: Int = 0
 

@@ -1,10 +1,10 @@
 package dev.dyzjct.kura.module.modules.render
 
-import base.utils.graphics.ESPRenderer
-import base.utils.math.scale
+import dev.dyzjct.kura.util.graphics.ESPRenderer
+import dev.dyzjct.kura.util.math.scale
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.utils.animations.Easing
+import dev.dyzjct.kura.util.animation.Easing
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Box
 import java.awt.Color

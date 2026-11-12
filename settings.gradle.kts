@@ -5,5 +5,5 @@ pluginManagement {
     }
 }
 
-rootProject.name = "Kura-NG"
+rootProject.name = "Kura-V2"
 //include("kura-compile-plugin")

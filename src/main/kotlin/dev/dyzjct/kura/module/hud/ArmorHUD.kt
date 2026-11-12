@@ -33,7 +33,7 @@ object ArmorHUD : HUDModule(name = "ArmorHUD", langName = "装备渲染", catego
                 context.matrices, itemCount,
                 (xPos + 18 - FontRenderers.lexend.getStringWidth(itemCount)),
                 (y + offsetY + 9),
-                16777215,
+                -1,
                 false
 
             )
@@ -44,7 +44,8 @@ object ArmorHUD : HUDModule(name = "ArmorHUD", langName = "装备渲染", catego
     }
 
     private fun drawDamage(context: DrawContext, itemstack: ItemStack, x: Int, y: Int) {
-        val green: Float = (itemstack.maxDamage.toFloat() - itemstack.damage.toFloat()) / itemstack.maxDamage.toFloat()
+        if (!itemstack.isDamageable) return
+        val green = ((itemstack.maxDamage - itemstack.damage).toFloat() / itemstack.maxDamage).coerceIn(0f, 1f)
         val red = 1.0f - green
         val dmg = 100 - (red * 100.0f).toInt()
         FontRenderers.lexend.drawString(

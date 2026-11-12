@@ -4,7 +4,7 @@ import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.HUDModule
 import dev.dyzjct.kura.module.modules.client.Colors
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
-import base.utils.concurrent.threads.runSafe
+import dev.dyzjct.kura.util.concurrent.runSafe
 import net.minecraft.client.gui.DrawContext
 
 object ServerHUD : HUDModule(

@@ -3,8 +3,8 @@ package dev.dyzjct.kura.module.modules.misc
 import dev.dyzjct.kura.event.events.ConnectionEvent
 import dev.dyzjct.kura.event.events.screen.GuiScreenEvent
 import dev.dyzjct.kura.event.eventbus.listener
-import base.utils.concurrent.threads.BackgroundScope
-import base.utils.concurrent.threads.onMainThread
+import dev.dyzjct.kura.util.concurrent.BackgroundScope
+import dev.dyzjct.kura.util.concurrent.onMainThread
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import kotlinx.coroutines.delay
@@ -38,7 +38,7 @@ object AutoReconnect :
                 BackgroundScope.launch {
                     delay(delay.toLong())
                     onMainThread {
-                        ConnectScreen.connect(mc.currentScreen, mc, serverAddress, serverInfo, false)
+                        ConnectScreen.connect(mc.currentScreen, mc, serverAddress!!, serverInfo!!, false, null)
                     }
                 }
             }

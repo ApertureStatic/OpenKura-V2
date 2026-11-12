@@ -1,6 +1,6 @@
 package dev.dyzjct.kura.manager
 
-import base.utils.Wrapper
+import dev.dyzjct.kura.util.interfaces.Wrapper
 import net.minecraft.entity.Entity
 
 object FriendManager {

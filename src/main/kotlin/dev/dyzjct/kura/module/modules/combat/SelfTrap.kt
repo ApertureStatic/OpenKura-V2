@@ -1,18 +1,19 @@
 package dev.dyzjct.kura.module.modules.combat
 
-import base.utils.concurrent.threads.runSafe
-import base.utils.entity.EntityUtils.spoofSneak
-import base.utils.inventory.slot.firstItem
-import base.utils.inventory.slot.hotbarSlots
-import base.utils.world.isPlaceable
+import dev.dyzjct.kura.util.concurrent.runSafe
+import dev.dyzjct.kura.util.entity.EntityUtils.spoofSneak
+import dev.dyzjct.kura.util.inventory.slot.firstItem
+import dev.dyzjct.kura.util.inventory.slot.hotbarSlots
+import dev.dyzjct.kura.util.world.isPlaceable
 import dev.dyzjct.kura.manager.EntityManager
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbar
 import dev.dyzjct.kura.manager.RotationManager
 import dev.dyzjct.kura.manager.RotationManager.applyRotation
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.utils.TimerUtils
-import dev.dyzjct.kura.utils.extension.fastPos
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.extension.fastPos
 import net.minecraft.entity.decoration.EndCrystalEntity
 import net.minecraft.item.Items
 import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket

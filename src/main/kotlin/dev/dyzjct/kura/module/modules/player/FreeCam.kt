@@ -1,12 +1,14 @@
 package dev.dyzjct.kura.module.modules.player
 
-import base.utils.concurrent.threads.runSafe
+import dev.dyzjct.kura.util.concurrent.runSafe
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.event.events.input.KeyboardInputEvent
 import dev.dyzjct.kura.manager.RotationManager.applyRotation
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.utils.math.MathUtil
+import dev.dyzjct.kura.util.interfaces.tickDelta
+import dev.dyzjct.kura.util.math.MathUtils
+import dev.dyzjct.kura.util.math.MathUtil
 import kotlin.math.cos
 import kotlin.math.sin
 

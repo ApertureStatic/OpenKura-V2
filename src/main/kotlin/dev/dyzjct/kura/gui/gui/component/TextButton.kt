@@ -4,8 +4,8 @@ import dev.dyzjct.kura.gui.gui.Panel
 import dev.dyzjct.kura.setting.StringSetting
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
-import base.utils.concurrent.threads.runSafe
-import base.utils.keyboard.KeyboardUtils
+import dev.dyzjct.kura.util.concurrent.runSafe
+import dev.dyzjct.kura.util.player.KeyboardUtils
 import net.minecraft.client.gui.DrawContext
 import net.minecraft.client.util.InputUtil
 import org.lwjgl.glfw.GLFW

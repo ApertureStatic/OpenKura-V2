@@ -1,8 +1,8 @@
 package dev.dyzjct.kura.module.modules.crystal
 
-import base.utils.Wrapper
-import base.utils.math.vector.Vec3f
-import base.utils.world.getHitVecOffset
+import dev.dyzjct.kura.util.interfaces.Wrapper
+import dev.dyzjct.kura.util.math.vector.Vec3f
+import dev.dyzjct.kura.util.world.getHitVecOffset
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.module.modules.client.CombatSystem
 import dev.dyzjct.kura.module.modules.crystal.AutoCrystal.getPlaceSide

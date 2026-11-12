@@ -1,17 +1,18 @@
 package dev.dyzjct.kura.module.modules.crystal
 
-import base.utils.Wrapper.minecraft
-import dev.dyzjct.kura.utils.block.getBlock
-import base.utils.combat.CrystalUtils
-import base.utils.world.FastRayTraceAction
-import base.utils.world.fastRaytrace
+import dev.dyzjct.kura.util.interfaces.Wrapper.minecraft
+import dev.dyzjct.kura.util.world.getBlock
+import dev.dyzjct.kura.util.combat.CrystalUtils
+import dev.dyzjct.kura.util.world.FastRayTraceAction
+import dev.dyzjct.kura.util.world.fastRaytrace
 import dev.dyzjct.kura.event.eventbus.AlwaysListening
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.mixins.IExplosion
-import dev.dyzjct.kura.utils.animations.fastFloor
+import dev.dyzjct.kura.util.extension.fastFloor
 import net.minecraft.block.BlockState
 import net.minecraft.block.Blocks
 import net.minecraft.enchantment.EnchantmentHelper
+import net.minecraft.enchantment.Enchantments
 import net.minecraft.entity.DamageUtil
 import net.minecraft.entity.LivingEntity
 import net.minecraft.entity.attribute.EntityAttributes
@@ -50,50 +51,45 @@ object CrystalDamageCalculator : AlwaysListening {
         }
 
         fun calcReductionDamage(damage: Float): Float {
-            return DamageUtil.getDamageLeft(damage, armorValue, toughness) *
-                    resistance *
-                    blastReduction
+            val f = 2.0f + toughness / 4.0f
+            val g = MathHelper.clamp(armorValue - damage / f, armorValue * 0.2f, 20.0f)
+            val damageLeft = damage * (1.0f - g / 25.0f)
+            return damageLeft * resistance * blastReduction
         }
+    }
 
-        companion object {
-            private fun calcTotalEPF(entity: LivingEntity): Int {
-                var epf = 0
-                for (itemStack in entity.armorItems) {
-                    val nbtTagList = itemStack.enchantments
-                    for (i in 0 until nbtTagList.size) {
-                        val nbtTagCompound = nbtTagList.getCompound(i)
-                        val id = nbtTagCompound.getInt("id")
-                        val level = nbtTagCompound.getShort("lvl").toInt()
-                        when (AutoCrystal.damageMode.value) {
-                            AutoCrystal.DamageMode.Auto -> {
-                                if (id == 0) {
-                                    // Protection
-                                    epf += level
-                                } else if (id == 3) {
-                                    // Blast protection
-                                    epf += level * 2
-                                }
-                            }
-
-                            AutoCrystal.DamageMode.PPBP -> {
-                                if (itemStack.item is ArmorItem) {
-                                    epf += if ((itemStack.item as ArmorItem).type == ArmorItem.Type.LEGGINGS) {
-                                        4 * 2
-                                    } else {
-                                        4
-                                    }
-                                }
-                            }
-
-                            AutoCrystal.DamageMode.BBBB -> {
-                                epf += 4 * 2
-                            }
+    private fun calcTotalEPF(entity: LivingEntity): Int {
+        var epf = 0
+        for (itemStack in entity.armorItems) {
+            when (AutoCrystal.damageMode.value) {
+                AutoCrystal.DamageMode.Auto -> {
+                    val enchantments = EnchantmentHelper.getEnchantments(itemStack)
+                    for (entry in enchantments.enchantmentEntries) {
+                        val level = entry.intValue
+                        if (entry.key.matchesKey(Enchantments.PROTECTION)) {
+                            epf += level
+                        } else if (entry.key.matchesKey(Enchantments.BLAST_PROTECTION)) {
+                            epf += level * 2
                         }
                     }
                 }
-                return epf
+
+                AutoCrystal.DamageMode.PPBP -> {
+                    if (itemStack.item is ArmorItem) {
+                        epf += if ((itemStack.item as ArmorItem).type == ArmorItem.Type.LEGGINGS) {
+                            4 * 2
+                        } else {
+                            4
+                        }
+                    }
+                }
+
+                AutoCrystal.DamageMode.BBBB -> {
+                    epf += 4 * 2
+                }
             }
         }
+        return epf
     }
 
     private const val DOUBLE_SIZE = 12.0f
@@ -276,12 +272,11 @@ object CrystalDamageCalculator : AlwaysListening {
                         toDamage = toDamage * 3f / 2f
                     }
 
-                    toDamage = DamageUtil.getDamageLeft(
-                        toDamage,
-                        target.armor.toFloat(),
-                        (target.getAttributeInstance(EntityAttributes.GENERIC_ARMOR_TOUGHNESS)?.value
-                            ?: 1.0).toFloat()
-                    )
+                    val toughness = (target.getAttributeInstance(EntityAttributes.GENERIC_ARMOR_TOUGHNESS)?.value
+                        ?: 1.0).toFloat()
+                    val f = 2.0f + toughness / 4.0f
+                    val g = MathHelper.clamp(target.armor.toFloat() - toDamage / f, target.armor.toFloat() * 0.2f, 20.0f)
+                    toDamage *= (1.0f - g / 25.0f)
 
                     if (target.hasStatusEffect(StatusEffects.RESISTANCE)) {
                         val resistance =
@@ -293,10 +288,7 @@ object CrystalDamageCalculator : AlwaysListening {
                     if (toDamage <= 0f) {
                         toDamage = 0f
                     } else {
-                        val protAmount = EnchantmentHelper.getProtectionAmount(
-                            target.armorItems,
-                            (explosion as IExplosion).damageSource
-                        )
+                        val protAmount = calcTotalEPF(target)
                         if (protAmount > 0) {
                             toDamage = DamageUtil.getInflictedDamage(toDamage, protAmount.toFloat())
                         }

@@ -1,7 +1,7 @@
 plugins {
     java
-    kotlin("jvm") version "2.0.0-Beta4"
-    id("fabric-loom") version "1.6-SNAPSHOT"
+    kotlin("jvm") version "2.0.0"
+    id("fabric-loom") version "1.7-SNAPSHOT"
 }
 
 repositories {
@@ -30,13 +30,13 @@ loom {
 }
 
 kotlin {
-    jvmToolchain(17)
+    jvmToolchain(21)
 }
 
 tasks {
     compileJava {
         options.encoding = "UTF-8"
-        options.release.set(17)
+        options.release.set(21)
     }
 
     compileKotlin {
@@ -85,19 +85,19 @@ tasks {
             group = "auto build"
             dependsOn("build")
 
-            if (file("$targetFolder/Kura-nG*.jar").exists()) {
+            if (file("$targetFolder/Kura-V2*.jar").exists()) {
                 delete {
                     fileTree("$targetFolder/").matching {
-                        include("Kura-NG*.jar")
+                        include("Kura-V2*.jar")
                     }
                 }
             }
 
             from("build/libs/")
-            include("Kura-NG*.jar")
+            include("Kura-V2*.jar")
             into("$targetFolder/")
         }
     }
     registerAutoBuildTask("dyzjct", "E:\\KuraNG\\.minecraft\\mods")
-    registerAutoBuildTask("dyz-new", "C:\\Minecraft\\Plain Craft Launcher\\.minecraft\\versions\\1.20.4-Fabric 0.15.11\\mods")
+    registerAutoBuildTask("dyz-new", "C:\\Minecraft\\Plain Craft Launcher\\.minecraft\\versions\\1.21.1-Fabric 0.16.9\\mods")
 }

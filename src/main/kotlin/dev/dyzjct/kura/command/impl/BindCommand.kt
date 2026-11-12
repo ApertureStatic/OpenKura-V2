@@ -1,7 +1,7 @@
 package dev.dyzjct.kura.command.impl
 
 import dev.dyzjct.kura.command.Command
-import base.utils.chat.ChatUtil
+import dev.dyzjct.kura.util.chat.ChatUtil
 
 object BindCommand : Command("bind", description = "Bind module to key.") {
     init {

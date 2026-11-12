@@ -2,10 +2,9 @@
 
 uniform mat4 projection;
 uniform mat4 modelView;
-uniform mat4 reverseProjection;
 uniform vec2 resolution;
 
-in vec3 vertexPos;
+layout (location = 0) in vec3 vertexPos;
 
 out vec2 coord0;
 out vec4 coords[10];
@@ -23,9 +22,9 @@ void main() {
     float offset9 = 9.0 * uv.y;
     float offset10 = 10.0 * uv.y;
 
-    gl_Position = projection * modelView * vec4(vertexPos.xy, 2000.0, 1.0);
+    gl_Position = projection * modelView * vec4(vertexPos, 1.0);
 
-    coord0 = (gl_Position * reverseProjection).xy * uv + 0.5;
+    coord0 = gl_Position.xy / gl_Position.w * 0.5 + 0.5;
     coords[0] = vec4(coord0.x, coord0.y - offset1, coord0.x, coord0.y + offset1);
     coords[1] = vec4(coord0.x, coord0.y - offset2, coord0.x, coord0.y + offset2);
     coords[2] = vec4(coord0.x, coord0.y - offset3, coord0.x, coord0.y + offset3);

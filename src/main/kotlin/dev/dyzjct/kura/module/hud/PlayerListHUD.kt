@@ -1,15 +1,15 @@
 package dev.dyzjct.kura.module.hud
 
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
-import base.utils.concurrent.threads.runSafe
-import base.utils.math.distanceSqTo
+import dev.dyzjct.kura.util.concurrent.runSafe
+import dev.dyzjct.kura.util.math.distanceSqTo
 import dev.dyzjct.kura.gui.clickgui.render.DrawScope
 import dev.dyzjct.kura.manager.EntityManager
 import dev.dyzjct.kura.manager.FriendManager
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.HUDModule
 import dev.dyzjct.kura.module.modules.crystal.CrystalHelper.scaledHealth
-import dev.dyzjct.kura.utils.animations.MathUtils
+import dev.dyzjct.kura.util.math.MathUtils
 import net.minecraft.entity.player.PlayerEntity
 import net.minecraft.util.Formatting
 import java.awt.Color

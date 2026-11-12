@@ -7,6 +7,7 @@ import net.minecraft.client.render.entity.LivingEntityRenderer;
 import net.minecraft.client.render.entity.model.EntityModel;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -26,12 +27,14 @@ public class MixinLivingEntityRenderer<T extends LivingEntity> {
         lastEntity = livingEntity;
     }
 
-    @Redirect(method = "render*", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/entity/model/EntityModel;render(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumer;IIFFFF)V"))
-    private void onRenderModel(EntityModel<?> entityModel, MatrixStack matrices, VertexConsumer vertices, int light, int overlay, float red, float green, float blue, float alpha) {
-        Color newColor = new Color(red, green, blue, alpha);
-        if (Chams.INSTANCE.isEnabled() && Chams.INSTANCE.getPlayers()) {
-            newColor = Chams.INSTANCE.getEntityColor(lastEntity);
+    @Redirect(method = "render*", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/entity/model/EntityModel;render(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumer;III)V"))
+    private void onRenderModel(EntityModel<?> entityModel, MatrixStack matrices, VertexConsumer vertices, int light, int overlay, int color) {
+        int finalColor = color;
+        if (Chams.INSTANCE.isEnabled() && Chams.INSTANCE.getPlayers() && lastEntity instanceof PlayerEntity) {
+            Color tint = Chams.INSTANCE.getEntityColor(lastEntity);
+            int alpha = (color >>> 24) * tint.getAlpha() / 255;
+            finalColor = (alpha << 24) | (tint.getRGB() & 0xFFFFFF);
         }
-        entityModel.render(matrices, vertices, light, overlay, newColor.getRed() / 255F, newColor.getGreen() / 255F, newColor.getBlue() / 255F, newColor.getAlpha() / 255F);
+        entityModel.render(matrices, vertices, light, overlay, finalColor);
     }
 }

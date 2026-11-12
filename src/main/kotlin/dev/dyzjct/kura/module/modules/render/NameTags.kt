@@ -1,6 +1,7 @@
 package dev.dyzjct.kura.module.modules.render
 
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
+import dev.dyzjct.kura.util.interfaces.tickDelta
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.event.events.render.Render2DEvent
 import dev.dyzjct.kura.manager.FriendManager
@@ -62,7 +63,7 @@ object NameTags : Module(name = "NameTags", category = Category.RENDER) {
                 var position0: Vector4d? = null
                 vector = Render3DEngine.worldSpaceToScreenSpace(Vec3d(vector.x, vector.y, vector.z))
                 if (vector.z > 0 && vector.z < 1) {
-                    position0 = Vector4d(vector.x, vector.y, vector.z, 0.0)
+                    position0 = Vector4d(vector.x, vector.y, vector.x, vector.y)
                     position0.x = vector.x.coerceAtMost(position0.x)
                     position0.y = vector.y.coerceAtMost(position0.y)
                     position0.z = vector.x.coerceAtLeast(position0.z)
@@ -115,7 +116,6 @@ object NameTags : Module(name = "NameTags", category = Category.RENDER) {
                                     0.0
                                 )
                                 context.matrices.scale(1.1f, 1.1f, 1.1f)
-                                DiffuseLighting.disableGuiDepthLighting()
                                 context.drawItem(armorComponent, 0, 0)
                                 context.drawItemInSlot(mc.textRenderer, armorComponent, 0, 0)
                                 context.matrices.pop()
@@ -129,7 +129,7 @@ object NameTags : Module(name = "NameTags", category = Category.RENDER) {
                                 context.matrices.scale(0.7f, 0.7f, 0.7f)
                                 val durability: Float = (armorComponent.maxDamage - armorComponent.damage).toFloat()
                                 val percent: Int = (durability / armorComponent.maxDamage.toFloat() * 100f).toInt()
-                                val color = if (percent < 33) {
+                                val color = if (percent <= 33) {
                                     Color.RED
                                 } else if (percent in 34..65) {
                                     Color.YELLOW
@@ -140,39 +140,41 @@ object NameTags : Module(name = "NameTags", category = Category.RENDER) {
                                 context.matrices.pop()
                             }
                             var enchantmentY = 0f
-                            val enchants: NbtList = armorComponent.enchantments
-                            if (enchantment.value) for (index in enchants.indices) {
-                                val id: String = enchants.getCompound(index).getString("id")
-                                val level: Short = enchants.getCompound(index).getShort("lvl")
-                                val encName = when (id) {
-                                    "minecraft:protection" -> "P$level"
-                                    "minecraft:blast_protection" -> "B$level"
-                                    "minecraft:thorns" -> "T$level"
-                                    "minecraft:sharpness" -> "S$level"
-                                    "minecraft:efficiency" -> "E$level"
-                                    "minecraft:unbreaking" -> "U$level"
-                                    "minecraft:power" -> "PO$level"
-                                    else -> continue
+                            if (enchantment.value) {
+                                val enchants = net.minecraft.enchantment.EnchantmentHelper.getEnchantments(armorComponent)
+                                for (entry in enchants.enchantmentEntries) {
+                                    val id = entry.key.key.orElse(null)?.value?.toString() ?: continue
+                                    val level = entry.intValue
+                                    val encName = when (id) {
+                                        "minecraft:protection" -> "P$level"
+                                        "minecraft:blast_protection" -> "B$level"
+                                        "minecraft:thorns" -> "T$level"
+                                        "minecraft:sharpness" -> "S$level"
+                                        "minecraft:efficiency" -> "E$level"
+                                        "minecraft:unbreaking" -> "U$level"
+                                        "minecraft:power" -> "PO$level"
+                                        else -> continue
+                                    }
+                                    if (font.value === Font.Fancy) {
+                                        FontRenderers.cn.drawString(
+                                            context.matrices,
+                                            encName,
+                                            posX - 50 + itemOffset,
+                                            posY.toFloat() - 45 + enchantmentY.toDouble(),
+                                            -1
+                                        )
+                                    } else {
+                                        context.drawText(
+                                            mc.textRenderer,
+                                            encName,
+                                            (posX.toInt() - 50 + itemOffset).toInt(),
+                                            (posY.toInt() - 45 + enchantmentY).toInt(),
+                                            -1,
+                                            false
+                                        )
+                                    }
+                                    enchantmentY -= 8f
                                 }
-                                if (font.value === Font.Fancy) {
-                                    FontRenderers.cn.drawString(
-                                        context.matrices,
-                                        encName,
-                                        posX - 50 + itemOffset,
-                                        posY.toFloat() - 45 + enchantmentY.toDouble(),
-                                        -1
-                                    )
-                                } else {
-                                    context.drawText(
-                                        mc.textRenderer,
-                                        encName,
-                                        (posX.toInt() - 50 + itemOffset).toInt(),
-                                        (posY.toInt() - 45 + enchantmentY).toInt(),
-                                        -1,
-                                        false
-                                    )
-                                }
-                                enchantmentY -= 8f
                             }
                         }
                         itemOffset += 18f
@@ -246,7 +248,7 @@ object NameTags : Module(name = "NameTags", category = Category.RENDER) {
         for (vector0 in vectors) {
             val vector = Render3DEngine.worldSpaceToScreenSpace(Vec3d(vector0.x, vector0.y, vector0.z))
             if (vector.z > 0 && vector.z < 1) {
-                if (position == null) position = Vector4d(vector.x, vector.y, vector.z, 0.0)
+                if (position == null) position = Vector4d(vector.x, vector.y, vector.x, vector.y)
                 position.x = vector.x.coerceAtMost(position.x)
                 position.y = vector.y.coerceAtMost(position.y)
                 position.z = vector.x.coerceAtLeast(position.z)
@@ -360,7 +362,7 @@ object NameTags : Module(name = "NameTags", category = Category.RENDER) {
             Render2DEngine.drawRectDumbWay(
                 context.matrices,
                 (endPosX + 5).toFloat(),
-                (endPosY + (posY - endPosY) * ent.health / 20f).toFloat(),
+                (endPosY + (posY - endPosY) * (ent.health / ent.maxHealth.coerceAtLeast(1f)).coerceIn(0f, 1f)).toFloat(),
                 endPosX.toFloat() + 3,
                 endPosY.toFloat(),
                 Color.RED,
@@ -378,7 +380,7 @@ object NameTags : Module(name = "NameTags", category = Category.RENDER) {
         for (potionEffect in entity.statusEffects) {
             if (potionEffect.duration != 0) {
                 effects.add(potionEffect)
-                val potion: StatusEffect = potionEffect.effectType
+                val potion: StatusEffect = potionEffect.effectType.value()
                 val power: String = when (potionEffect.amplifier) {
                     0 -> "I"
                     1 -> "II"

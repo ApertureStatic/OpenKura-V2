@@ -6,7 +6,7 @@ import dev.dyzjct.kura.event.events.WorldEvent
 import dev.dyzjct.kura.event.eventbus.AlwaysListening
 import dev.dyzjct.kura.event.eventbus.listener
 import dev.dyzjct.kura.event.eventbus.safeParallelListener
-import base.utils.entity.EntityUtils.preventEntitySpawning
+import dev.dyzjct.kura.util.entity.EntityUtils.preventEntitySpawning
 import net.minecraft.client.network.ClientPlayerEntity
 import net.minecraft.entity.Entity
 import net.minecraft.entity.LivingEntity

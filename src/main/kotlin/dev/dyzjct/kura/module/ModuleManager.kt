@@ -1,7 +1,7 @@
 package dev.dyzjct.kura.module
 
-import base.utils.concurrent.threads.IOScope
-import base.utils.math.DamageCalculator
+import dev.dyzjct.kura.util.concurrent.IOScope
+import dev.dyzjct.kura.util.math.DamageCalculator
 import dev.dyzjct.kura.Kura
 import dev.dyzjct.kura.event.eventbus.AlwaysListening
 import dev.dyzjct.kura.event.eventbus.listener

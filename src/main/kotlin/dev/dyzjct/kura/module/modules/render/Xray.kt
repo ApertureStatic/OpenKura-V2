@@ -1,6 +1,6 @@
 package dev.dyzjct.kura.module.modules.render
 
-import base.utils.math.toBox
+import dev.dyzjct.kura.util.math.toBox
 import dev.dyzjct.kura.manager.BlockFinderManager
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module

@@ -1,12 +1,12 @@
 //package dev.dyzjct.kura.module.modules.combat
 //
-//import base.utils.concurrent.threads.runSafe
-//import base.utils.entity.EntityUtils.getClosestEnemy
-//import base.utils.graphics.ESPRenderer
-//import base.utils.math.distanceSqToCenter
-//import base.utils.math.toBox
-//import base.utils.math.toVec3dCenter
-//import base.utils.player.updateController
+//import dev.dyzjct.kura.util.concurrent.runSafe
+//import dev.dyzjct.kura.util.entity.EntityUtils.getClosestEnemy
+//import dev.dyzjct.kura.util.graphics.ESPRenderer
+//import dev.dyzjct.kura.util.math.distanceSqToCenter
+//import dev.dyzjct.kura.util.math.toBox
+//import dev.dyzjct.kura.util.math.toVec3dCenter
+//import dev.dyzjct.kura.util.player.updateController
 //import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 //import dev.dyzjct.kura.event.eventbus.safeConcurrentListener
 //import dev.dyzjct.kura.event.events.RunGameLoopEvent
@@ -20,11 +20,12 @@
 //import dev.dyzjct.kura.module.modules.crystal.CrystalHelper.getPredictedPos
 //import dev.dyzjct.kura.module.modules.crystal.CrystalHelper.scaledHealth
 //import dev.dyzjct.kura.system.render.graphic.mask.DirectionMask
-//import dev.dyzjct.kura.utils.TimerUtils
-//import dev.dyzjct.kura.utils.animations.Easing
-//import dev.dyzjct.kura.utils.animations.sq
-//import dev.dyzjct.kura.utils.extension.fastPos
-//import dev.dyzjct.kura.utils.extension.sendSequencedPacket
+//import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+//import dev.dyzjct.kura.util.animation.Easing
+//import dev.dyzjct.kura.util.extension.sq
+//import dev.dyzjct.kura.util.extension.fastPos
+//import dev.dyzjct.kura.util.extension.sendSequencedPacket
 //import net.minecraft.block.BedBlock
 //import net.minecraft.block.Blocks
 //import net.minecraft.client.gui.screen.ingame.CraftingScreen

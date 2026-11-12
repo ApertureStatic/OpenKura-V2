@@ -2,8 +2,8 @@ package dev.dyzjct.kura.gui.clickgui.component
 
 import dev.dyzjct.kura.gui.clickgui.render.DrawDelegate
 import dev.dyzjct.kura.gui.clickgui.render.DrawScope
-import dev.dyzjct.kura.utils.animations.AnimationFlag
-import dev.dyzjct.kura.utils.animations.Easing
+import dev.dyzjct.kura.util.animation.AnimationFlag
+import dev.dyzjct.kura.util.animation.Easing
 import net.minecraft.client.gui.DrawContext
 
 abstract class ListComponent(

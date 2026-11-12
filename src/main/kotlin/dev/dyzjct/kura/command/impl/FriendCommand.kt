@@ -2,7 +2,7 @@ package dev.dyzjct.kura.command.impl
 
 import dev.dyzjct.kura.command.Command
 import dev.dyzjct.kura.manager.FriendManager
-import base.utils.chat.ChatUtil
+import dev.dyzjct.kura.util.chat.ChatUtil
 
 object FriendCommand : Command("friend", arrayOf("f"), "Friend commands") {
     init {

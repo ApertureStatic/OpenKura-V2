@@ -1,13 +1,14 @@
 package dev.dyzjct.kura.manager
 
-import dev.dyzjct.kura.utils.extension.sq
+import dev.dyzjct.kura.util.extension.sq
 import dev.dyzjct.kura.event.events.PacketEvents
 import dev.dyzjct.kura.event.events.player.PlayerMotionEvent
 import dev.dyzjct.kura.event.eventbus.AlwaysListening
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.event.eventbus.safeEventListener
-import base.utils.TickTimer
-import base.utils.chat.ChatUtil
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.chat.ChatUtil
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket
 import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket
 import net.minecraft.util.math.BlockPos

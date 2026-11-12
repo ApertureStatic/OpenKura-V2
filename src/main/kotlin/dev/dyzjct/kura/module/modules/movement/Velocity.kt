@@ -1,6 +1,6 @@
 package dev.dyzjct.kura.module.modules.movement
 
-import base.utils.entity.EntityUtils.isInBurrow
+import dev.dyzjct.kura.util.entity.EntityUtils.isInBurrow
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.event.events.PacketEvents
 import dev.dyzjct.kura.module.Category
@@ -32,7 +32,7 @@ object Velocity : Module(name = "Velocity", category = Category.MOVEMENT) {
                 is EntityVelocityUpdateS2CPacket -> {
                     val velocity = event.packet
                     if (mode.value == Mode.Vanilla || isInBurrow(player)) {
-                        if (velocity.id == player.id) {
+                        if (velocity.entityId == player.id) {
                             if (h == 0f && v == 0f) event.cancelled = true
                             velocity.velocityX *= (h / 100f).toInt()
                             velocity.velocityY *= (v / 100f).toInt()

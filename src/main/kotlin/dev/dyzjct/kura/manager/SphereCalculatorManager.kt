@@ -3,8 +3,8 @@ package dev.dyzjct.kura.manager
 import dev.dyzjct.kura.event.events.RunGameLoopEvent
 import dev.dyzjct.kura.event.eventbus.AlwaysListening
 import dev.dyzjct.kura.event.eventbus.safeBackGroundTaskListener
-import base.utils.combat.CrystalUtils
-import base.utils.math.toVec3dCenter
+import dev.dyzjct.kura.util.combat.CrystalUtils
+import dev.dyzjct.kura.util.math.toVec3dCenter
 import dev.dyzjct.kura.module.modules.client.CombatSystem
 //import dev.dyzjct.kura.module.modules.combat.BedAura
 import dev.dyzjct.kura.module.modules.misc.AutoCraftBed

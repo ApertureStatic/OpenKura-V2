@@ -1,7 +1,7 @@
 package dev.dyzjct.kura.gui.clickgui.animation
 
 import dev.dyzjct.kura.module.modules.client.UiSetting
-import dev.dyzjct.kura.utils.animations.Easing
+import dev.dyzjct.kura.util.animation.Easing
 
 abstract class AbstractAnimationStrategy : AnimationStrategy {
     private var startTime = System.currentTimeMillis()

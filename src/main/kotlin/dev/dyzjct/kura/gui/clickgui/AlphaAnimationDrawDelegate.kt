@@ -5,7 +5,7 @@ import dev.dyzjct.kura.system.render.newfont.FontRenderers
 import dev.dyzjct.kura.gui.clickgui.render.DrawDelegate
 import dev.dyzjct.kura.module.modules.client.ClickGui
 import dev.dyzjct.kura.module.modules.client.UiSetting
-import dev.dyzjct.kura.utils.animations.Easing
+import dev.dyzjct.kura.util.animation.Easing
 import net.minecraft.client.util.math.MatrixStack
 import java.awt.Color
 

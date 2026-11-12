@@ -3,18 +3,18 @@ package dev.dyzjct.kura
 import net.minecraft.util.Identifier
 import java.util.*
 
-class KuraIdentifier(path: String) : Identifier(Kura.MOD_NAME.lowercase(Locale.ROOT), validatePath(path)) {
-    companion object {
-        fun validatePath(path: String): String {
-            if (isValid(path)) return path
+typealias KuraIdentifier = Identifier
 
-            val ret = StringBuilder()
-            for (c in path.lowercase(Locale.getDefault()).toCharArray()) {
-                if (isPathCharacterValid(c)) {
-                    ret.append(c)
-                }
-            }
-            return ret.toString()
+fun KuraIdentifier(path: String): Identifier {
+    return Identifier.of(Kura.MOD_NAME.lowercase(Locale.ROOT), validateKuraPath(path))
+}
+
+fun validateKuraPath(path: String): String {
+    val ret = StringBuilder()
+    for (c in path.lowercase(Locale.ROOT).toCharArray()) {
+        if (Identifier.isPathCharacterValid(c)) {
+            ret.append(c)
         }
     }
+    return ret.toString()
 }

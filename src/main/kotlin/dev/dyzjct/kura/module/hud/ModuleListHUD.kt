@@ -7,14 +7,14 @@ import dev.dyzjct.kura.event.eventbus.safeConcurrentListener
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
-import dev.dyzjct.kura.system.util.state.TimedFlag
-import base.utils.chat.ChatUtil
+import dev.dyzjct.kura.util.system.TimedFlag
+import dev.dyzjct.kura.util.chat.ChatUtil
 import dev.dyzjct.kura.gui.clickgui.HudEditorScreen
 import dev.dyzjct.kura.module.HUDModule
 import dev.dyzjct.kura.module.ModuleManager
 import dev.dyzjct.kura.module.modules.client.ClickGui
 import dev.dyzjct.kura.module.modules.client.Colors
-import dev.dyzjct.kura.utils.animations.Easing
+import dev.dyzjct.kura.util.animation.Easing
 import net.minecraft.client.gui.DrawContext
 import java.awt.Color
 

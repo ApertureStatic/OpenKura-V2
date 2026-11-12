@@ -3,10 +3,10 @@ package dev.dyzjct.kura.module.hud
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.HUDModule
 import dev.dyzjct.kura.module.modules.client.Colors
-import dev.dyzjct.kura.utils.math.LagCompensator.globalInfoPingValue
+import dev.dyzjct.kura.util.math.TpsCalculator.globalInfoPingValue
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
-import base.utils.chat.ChatUtil
-import base.utils.concurrent.threads.runSafe
+import dev.dyzjct.kura.util.chat.ChatUtil
+import dev.dyzjct.kura.util.concurrent.runSafe
 import net.minecraft.client.gui.DrawContext
 
 object PingHUD : HUDModule(

@@ -1,18 +1,19 @@
 package dev.dyzjct.kura.manager
 
-import base.utils.TickTimer
-import base.utils.combat.CalcContext
-import base.utils.combat.CrystalUtils.canPlaceCrystal
-import base.utils.combat.DamageReduction
-import base.utils.combat.MotionTracker
-import base.utils.concurrent.threads.defaultScope
-import base.utils.concurrent.threads.isActiveOrFalse
-import base.utils.concurrent.threads.onMainThreadSafe
-import base.utils.entity.EntityUtils.eyePosition
-import base.utils.math.distanceSqTo
-import base.utils.math.toBlockPos
-import base.utils.math.toVec3d
-import base.utils.player.updateController
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.combat.CalcContext
+import dev.dyzjct.kura.util.combat.CrystalUtils.canPlaceCrystal
+import dev.dyzjct.kura.util.combat.DamageReduction
+import dev.dyzjct.kura.util.combat.MotionTracker
+import dev.dyzjct.kura.util.concurrent.defaultScope
+import dev.dyzjct.kura.util.concurrent.isActiveOrFalse
+import dev.dyzjct.kura.util.concurrent.onMainThreadSafe
+import dev.dyzjct.kura.util.entity.EntityUtils.eyePosition
+import dev.dyzjct.kura.util.math.distanceSqTo
+import dev.dyzjct.kura.util.math.toBlockPos
+import dev.dyzjct.kura.util.math.toVec3d
+import dev.dyzjct.kura.util.player.updateController
 import com.google.common.collect.MapMaker
 import dev.dyzjct.kura.event.eventbus.*
 import dev.dyzjct.kura.event.events.*
@@ -20,7 +21,7 @@ import dev.dyzjct.kura.event.events.entity.EntityEvent
 import dev.dyzjct.kura.module.modules.crystal.AutoCrystal
 import dev.dyzjct.kura.module.modules.crystal.CrystalDamage
 import dev.dyzjct.kura.module.modules.crystal.CrystalHelper.setAndAdd
-import dev.dyzjct.kura.utils.animations.fastFloor
+import dev.dyzjct.kura.util.extension.fastFloor
 import it.unimi.dsi.fastutil.ints.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -113,7 +114,7 @@ object CombatManager : AlwaysListening {
 
                 is EntityAnimationS2CPacket -> {
                     if (event.packet.animationId == 1) {
-                        val entityID = event.packet.id
+                        val entityID = event.packet.entityId
                         val time = System.currentTimeMillis()
                         hurtTimeMap[entityID] = time
                     }
@@ -125,13 +126,13 @@ object CombatManager : AlwaysListening {
                             (event.packet.getEntity(world) as? LivingEntity)?.let {
                                 EntityEvent.Death(it).post()
                             }
-                            if (event.packet.id == target?.id) {
+                            if (event.packet.entityId == target?.id) {
                                 target = null
                             }
                         }
 
                         2, 33, 36, 37 -> {
-                            hurtTimeMap[event.packet.id] = System.currentTimeMillis()
+                            hurtTimeMap[event.packet.entityId] = System.currentTimeMillis()
                         }
                     }
                 }

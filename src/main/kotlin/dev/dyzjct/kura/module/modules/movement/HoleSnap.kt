@@ -1,14 +1,14 @@
 package dev.dyzjct.kura.module.modules.movement
 
-import base.utils.concurrent.threads.runSafe
-import base.utils.entity.EntityUtils
-import base.utils.hole.SurroundUtils
-import base.utils.hole.SurroundUtils.betterPosition
-import base.utils.hole.SurroundUtils.checkHole
-import base.utils.math.BlockPosUtil
-import base.utils.math.VectorUtils
-import base.utils.math.distanceToCenter
-import base.utils.math.vector.Vec2f
+import dev.dyzjct.kura.util.concurrent.runSafe
+import dev.dyzjct.kura.util.entity.EntityUtils
+import dev.dyzjct.kura.util.world.hole.SurroundUtils
+import dev.dyzjct.kura.util.world.hole.SurroundUtils.betterPosition
+import dev.dyzjct.kura.util.world.hole.SurroundUtils.checkHole
+import dev.dyzjct.kura.util.math.BlockPosUtil
+import dev.dyzjct.kura.util.math.VectorUtils
+import dev.dyzjct.kura.util.math.distanceToCenter
+import dev.dyzjct.kura.util.math.vector.Vec2f
 import dev.dyzjct.kura.Kura
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.event.eventbus.safeEventListener
@@ -17,9 +17,10 @@ import dev.dyzjct.kura.event.events.player.PlayerMoveEvent
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.ModuleManager
-import dev.dyzjct.kura.utils.TimerUtils
-import dev.dyzjct.kura.utils.animations.toRadian
-import dev.dyzjct.kura.utils.math.RandomUtil
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.extension.toRadian
+import dev.dyzjct.kura.util.math.RandomUtil
 import net.minecraft.entity.Entity
 import net.minecraft.entity.LivingEntity
 import net.minecraft.entity.effect.StatusEffects

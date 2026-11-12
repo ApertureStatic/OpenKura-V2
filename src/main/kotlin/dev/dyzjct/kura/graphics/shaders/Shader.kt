@@ -3,9 +3,9 @@ package dev.dyzjct.kura.graphics.shaders
 import com.mojang.blaze3d.platform.GlStateManager
 import com.mojang.blaze3d.systems.RenderSystem
 import dev.dyzjct.kura.Kura
-import dev.dyzjct.kura.system.util.color.ColorRGB
-import dev.dyzjct.kura.system.util.io.readText
-import base.utils.interfaces.Helper
+import dev.dyzjct.kura.util.color.ColorRGB
+import dev.dyzjct.kura.util.io.readText
+import dev.dyzjct.kura.util.interfaces.Helper
 import org.joml.Matrix4f
 import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL20.*
@@ -43,7 +43,7 @@ open class Shader(vertShaderId: KuraIdentifier, fragShaderId: KuraIdentifier) : 
 
     private fun createShader(id: KuraIdentifier, shaderType: Int): Int {
         RenderSystem.assertOnRenderThread()
-        val srcString = mc.resourceManager.getResource(id).get().inputStream.readText()
+        val srcString = mc.resourceManager.getResource(id).get().inputStream.use { it.readText() }
         val shaderId = glCreateShader(shaderType)
 
         glShaderSource(shaderId, srcString)
@@ -61,12 +61,13 @@ open class Shader(vertShaderId: KuraIdentifier, fragShaderId: KuraIdentifier) : 
 
     override fun bind() {
         RenderSystem.assertOnRenderThread()
-        glUseProgram(id)
+        RenderSystem.getShader()?.unbind()
+        GlStateManager._glUseProgram(id)
     }
 
     override fun unbind() {
         RenderSystem.assertOnRenderThread()
-        glUseProgram(0)
+        GlStateManager._glUseProgram(0)
     }
 
     override fun destroy() {
@@ -99,11 +100,12 @@ open class Shader(vertShaderId: KuraIdentifier, fragShaderId: KuraIdentifier) : 
     }
 
     fun set(name: String, color: ColorRGB) {
-        glUniform4i(getLocation(name), color.r, color.g, color.b, color.a)
+        glUniform4f(getLocation(name), color.rFloat, color.gFloat, color.bFloat, color.aFloat)
     }
 
     fun set(name: String, mat: Matrix4f) {
-        mat.set(matrixBuffer)
+        matrixBuffer.clear()
+        mat.get(matrixBuffer)
         GlStateManager._glUniformMatrix4(getLocation(name), false, matrixBuffer)
     }
 }

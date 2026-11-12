@@ -21,6 +21,9 @@ fun <T : GLObject> T.use(block: T.() -> Unit) {
     }
 
     bind()
-    block.invoke(this)
-    unbind()
+    try {
+        block.invoke(this)
+    } finally {
+        unbind()
+    }
 }

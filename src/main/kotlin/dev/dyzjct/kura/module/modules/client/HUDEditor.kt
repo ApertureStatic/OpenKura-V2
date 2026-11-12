@@ -1,12 +1,12 @@
 package dev.dyzjct.kura.module.modules.client
 
-import base.utils.Wrapper
+import dev.dyzjct.kura.util.interfaces.Wrapper
 import dev.dyzjct.kura.gui.clickgui.ClickGuiScreen
 import dev.dyzjct.kura.gui.clickgui.HudEditorScreen
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.hud.Image
-import dev.dyzjct.kura.utils.animations.Easing
+import dev.dyzjct.kura.util.animation.Easing
 import net.minecraft.client.util.InputUtil
 
 object HUDEditor : Module(

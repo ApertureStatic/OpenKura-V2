@@ -3,7 +3,7 @@ package dev.dyzjct.kura.event.eventbus
 import dev.dyzjct.kura.event.events.ConnectionEvent
 import dev.dyzjct.kura.event.events.RunGameLoopEvent
 import dev.dyzjct.kura.event.events.WorldEvent
-import dev.dyzjct.kura.system.util.interfaces.MinecraftWrapper
+import dev.dyzjct.kura.util.interfaces.MinecraftWrapper
 import net.minecraft.client.network.ClientPlayNetworkHandler
 import net.minecraft.client.network.ClientPlayerEntity
 import net.minecraft.client.network.ClientPlayerInteractionManager

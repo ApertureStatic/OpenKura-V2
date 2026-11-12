@@ -9,8 +9,8 @@ import dev.dyzjct.kura.module.modules.client.UiSetting
 import dev.dyzjct.kura.setting.*
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
-import dev.dyzjct.kura.utils.animations.AnimationFlag
-import dev.dyzjct.kura.utils.animations.Easing
+import dev.dyzjct.kura.util.animation.AnimationFlag
+import dev.dyzjct.kura.util.animation.Easing
 import java.awt.Color
 
 class ModuleComponent(
@@ -211,23 +211,28 @@ class ModuleComponent(
         }
 
         if (height != selfHeight) {
-            context.enableScissor(x.toInt(), y.toInt(), (x + width).toInt(), (y + height).toInt())
-            elements
-                .filter { it is Visible && it.isVisible() }
-                .forEach {
-                    if (it.y + it.height * 0.3 < y + height) {
-                        it.renderDelegate(context, mouseX, mouseY)
+            context.draw()
+            Render2DEngine.addWindow(context.matrices, Render2DEngine.Rectangle(x, y, x + width, y + height))
+            try {
+                elements
+                    .filter { it is Visible && it.isVisible() }
+                    .forEach {
+                        if (it.y + it.height * 0.3 < y + height) {
+                            it.renderDelegate(context, mouseX, mouseY)
+                        }
                     }
-                }
 
-            if (!isOpened) {
-                elements.forEach {
-                    if (it.y + it.height > y + height) {
-                        it.guiClosed()
+                if (!isOpened) {
+                    elements.forEach {
+                        if (it.y + it.height > y + height) {
+                            it.guiClosed()
+                        }
                     }
                 }
+            } finally {
+                context.draw()
+                Render2DEngine.popWindow()
             }
-            context.disableScissor()
         }
 
         if (isHoveringOnTitle(mouseX, mouseY)) {

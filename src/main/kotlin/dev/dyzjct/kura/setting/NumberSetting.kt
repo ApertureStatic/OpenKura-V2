@@ -1,6 +1,6 @@
 package dev.dyzjct.kura.setting
 
-import dev.dyzjct.kura.utils.animations.MathUtils
+import dev.dyzjct.kura.util.math.MathUtils
 
 abstract class NumberSetting<T : Number>(
     name: String,

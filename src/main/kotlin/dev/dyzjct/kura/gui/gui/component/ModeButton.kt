@@ -3,8 +3,8 @@ package dev.dyzjct.kura.gui.gui.component
 import dev.dyzjct.kura.gui.gui.Panel
 import dev.dyzjct.kura.module.modules.client.Colors
 import dev.dyzjct.kura.setting.Setting
-import dev.dyzjct.kura.utils.animations.Animation
-import dev.dyzjct.kura.utils.animations.DecelerateAnimation
+import dev.dyzjct.kura.util.animation.Animation
+import dev.dyzjct.kura.util.animation.DecelerateAnimation
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
 import net.minecraft.client.gui.DrawContext

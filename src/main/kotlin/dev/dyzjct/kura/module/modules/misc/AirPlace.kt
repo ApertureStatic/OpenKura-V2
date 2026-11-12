@@ -1,10 +1,11 @@
 package dev.dyzjct.kura.module.modules.misc
 
-import dev.dyzjct.kura.utils.extension.fastPos
-import dev.dyzjct.kura.utils.extension.sendSequencedPacket
+import dev.dyzjct.kura.util.extension.fastPos
+import dev.dyzjct.kura.util.extension.sendSequencedPacket
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.utils.TimerUtils
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
 import net.minecraft.item.BlockItem
 import net.minecraft.util.hit.BlockHitResult
 import net.minecraft.util.math.BlockPos

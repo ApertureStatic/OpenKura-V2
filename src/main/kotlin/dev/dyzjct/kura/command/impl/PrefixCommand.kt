@@ -2,7 +2,7 @@ package dev.dyzjct.kura.command.impl
 
 import dev.dyzjct.kura.Kura
 import dev.dyzjct.kura.command.Command
-import base.utils.chat.ChatUtil
+import dev.dyzjct.kura.util.chat.ChatUtil
 
 object PrefixCommand : Command("prefix") {
     init {

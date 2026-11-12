@@ -1,11 +1,12 @@
 package dev.dyzjct.kura.manager
 
-import base.utils.TickTimer
-import base.utils.inventory.slot.allSlots
-import base.utils.inventory.slot.firstItem
-import base.utils.inventory.slot.hotbarSlots
-import base.utils.inventory.slot.offhandSlot
-import base.utils.player.updateController
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.inventory.slot.allSlots
+import dev.dyzjct.kura.util.inventory.slot.firstItem
+import dev.dyzjct.kura.util.inventory.slot.hotbarSlots
+import dev.dyzjct.kura.util.inventory.slot.offhandSlot
+import dev.dyzjct.kura.util.player.updateController
 import dev.dyzjct.kura.event.eventbus.AlwaysListening
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.event.eventbus.safeEventListener
@@ -13,8 +14,8 @@ import dev.dyzjct.kura.event.events.PacketEvents
 import dev.dyzjct.kura.event.events.player.PlayerMotionEvent
 import dev.dyzjct.kura.module.modules.client.CombatSystem
 import dev.dyzjct.kura.module.modules.player.PacketMine
-import dev.dyzjct.kura.utils.inventory.*
-import dev.dyzjct.kura.utils.inventory.InventoryUtil.findItemInInventory
+import dev.dyzjct.kura.util.inventory.*
+import dev.dyzjct.kura.util.inventory.InvUtils.findItemInInventory
 import net.minecraft.client.network.ClientPlayerEntity
 import net.minecraft.item.Item
 import net.minecraft.item.ItemStack

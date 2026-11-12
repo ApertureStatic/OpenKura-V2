@@ -1,18 +1,21 @@
 package dev.dyzjct.kura.graphics.shaders
 
 import com.mojang.blaze3d.platform.GlStateManager
-import dev.dyzjct.kura.utils.extension.ceilToInt
+import dev.dyzjct.kura.util.extension.ceilToInt
 import dev.dyzjct.kura.event.events.TickEvent
 import dev.dyzjct.kura.event.eventbus.AlwaysListening
 import dev.dyzjct.kura.event.eventbus.listener
-import base.utils.TickTimer
-import base.utils.TimeUnit
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.time.TimeUnit
 import org.lwjgl.opengl.GL11.GL_FLOAT
 import org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE
 import org.lwjgl.opengl.GL15.*
 import org.lwjgl.opengl.GL20.glEnableVertexAttribArray
 import org.lwjgl.opengl.GL20.glVertexAttribPointer
 import org.lwjgl.opengl.GL30.glBindVertexArray
+import org.lwjgl.opengl.GL30.GL_VERTEX_ARRAY_BINDING
+import org.lwjgl.opengl.GL11.glGetInteger
 import java.nio.Buffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -47,17 +50,25 @@ enum class DynamicVAO(private val vertexSize: Int, private val buildVAO: () -> U
     inline fun useVbo(block: DynamicVAO.() -> Unit) {
         contract { callsInPlace(block, InvocationKind.EXACTLY_ONCE) }
 
+        val previous = glGetInteger(GL_ARRAY_BUFFER_BINDING)
         glBindBuffer(GL_ARRAY_BUFFER, vboID)
-        block.invoke(this)
-        glBindBuffer(GL_ARRAY_BUFFER, 0)
+        try {
+            block.invoke(this)
+        } finally {
+            glBindBuffer(GL_ARRAY_BUFFER, previous)
+        }
     }
 
     inline fun useVao(block: DynamicVAO.() -> Unit) {
         contract { callsInPlace(block, InvocationKind.EXACTLY_ONCE) }
 
+        val previous = glGetInteger(GL_VERTEX_ARRAY_BINDING)
         glBindVertexArray(vaoID)
-        block.invoke(this)
-        glBindVertexArray(0)
+        try {
+            block.invoke(this)
+        } finally {
+            glBindVertexArray(previous)
+        }
     }
 
     fun upload(size: Int) {

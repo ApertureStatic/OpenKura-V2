@@ -2,16 +2,17 @@ package dev.dyzjct.kura.module.hud
 
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
-import base.utils.combat.getTarget
-import base.utils.concurrent.threads.runSafe
-import base.utils.math.MathUtils.clamp
+import dev.dyzjct.kura.util.combat.getTarget
+import dev.dyzjct.kura.util.concurrent.runSafe
+import dev.dyzjct.kura.util.interfaces.tickDelta
+import dev.dyzjct.kura.util.math.MathUtils.clamp
 import com.mojang.blaze3d.systems.RenderSystem
 import dev.dyzjct.kura.KuraIdentifier
 import dev.dyzjct.kura.gui.clickgui.render.DrawScope
 import dev.dyzjct.kura.module.HUDModule
 import dev.dyzjct.kura.module.modules.client.UiSetting.Theme
 import dev.dyzjct.kura.module.modules.client.UiSetting.theme
-import dev.dyzjct.kura.utils.animations.Easing
+import dev.dyzjct.kura.util.animation.Easing
 import net.minecraft.client.gui.DrawContext
 import net.minecraft.client.network.AbstractClientPlayerEntity
 import net.minecraft.entity.effect.StatusEffects
@@ -87,97 +88,90 @@ object TargetHUD : HUDModule(
             Easing.OUT_CUBIC.inc(Easing.toDelta(startTime, fadeLength))
         }
 
+        if (animationScale <= 0f || !animationScale.isFinite()) return
         runSafe {
             lastTarget?.let {
 
-                RenderSystem.disableBlend()
-
                 matrixStack.push()
+                try {
 
-                val healthPercentage =
-                    (it.health + it.absorptionAmount) / 36f
-                val hurtPercentage = (Render2DEngine.interpolateFloat(
-                    clamp(if (it.hurtTime == 0) 0f else it.hurtTime + 1f, 0f, 10f), it.hurtTime.toFloat(),
-                    mc.tickDelta.toDouble()
-                )) / 8f
+                    val healthPercentage =
+                        ((it.health + it.absorptionAmount) / (it.maxHealth + it.absorptionAmount).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    val hurtPercentage = (Render2DEngine.interpolateFloat(
+                        clamp(if (it.hurtTime == 0) 0f else it.hurtTime + 1f, 0f, 10f), it.hurtTime.toFloat(),
+                        mc.tickDelta.toDouble()
+                    )) / 8f
 
-                if (animationScale >= 1f) context.matrices.scale(
-                    1f - hurtPercentage / 20f,
-                    1f - hurtPercentage / 20f,
-                    1f
-                ) else {
-                    context.matrices.scale(animationScale, animationScale, 1.0f)
-                }
+                    val renderScale = if (animationScale >= 1f) 1f - hurtPercentage / 20f else animationScale
+                    matrixStack.translate(x, y, 0f)
+                    matrixStack.scale(renderScale, renderScale, 1f)
+                    matrixStack.translate(-x, -y, 0f)
 
-                if (animationScale == 1f) matrixStack.translate(
-                    (x / (1f - hurtPercentage / 20f)) - x,
-                    (y / (1f - hurtPercentage / 20f)) - y,
-                    0.0f
-                ) else matrixStack.translate((x / animationScale) - x, (y / animationScale) - y, 0.0f)
+                    drawRoundRect(x, y, width, height, getTargetColor().color1)
 
-                drawRoundRect(x, y, width, height, getTargetColor().color1)
-
-                Render2DEngine.drawRectBlurredShadow(
-                    context.matrices,
-                    x,
-                    y,
-                    width,
-                    height,
-                    16,
-                    getTargetColor().color1
-                )
-
-
-                drawRoundRect(x + 45, y + 25, width * healthPercentage / 1.65f, height / 4, getTargetColor().color2)
-
-                FontRenderers.cn.drawString(
-                    context.matrices,
-                    "Name: ${it.name.string}",
-                    x + 45,
-                    y + 13,
-                    Color.WHITE.rgb
-                )
-
-                drawTargetFace(
-                    context, it, x.toDouble(), y.toDouble()
-                )
-
-                Render2DEngine.drawRect(
-                    context.matrices,
-                    x + 10,
-                    y + 7,
-                    32f,
-                    32f,
-                    Color(255, 0, 0, (150 * hurtPercentage).toInt())
-                )
-
-                if (nigger && it.getStatusEffect(StatusEffects.RESISTANCE)?.amplifier != 0) Render2DEngine.drawRect(
-                    context.matrices,
-                    x + 10,
-                    y + 7,
-                    32f,
-                    32f,
-                    Color(0, 0, 0, 100)
-                )
-
-                if (theme == Theme.Rimuru) {
-                    context.drawTexture(
-                        KuraIdentifier("textures/slm.png"),
-                        x.toInt() - 6,
-                        y.toInt() - 12,
-                        0F,
-                        0F,
-                        28,
-                        28,
-                        28,
-                        28
+                    Render2DEngine.drawRectBlurredShadow(
+                        context.matrices,
+                        x,
+                        y,
+                        width,
+                        height,
+                        16,
+                        getTargetColor().color1
                     )
+
+
+                    drawRoundRect(x + 45, y + 25, (width - 50f).coerceAtLeast(0f) * healthPercentage, height / 4, getTargetColor().color2)
+
+                    FontRenderers.cn.drawString(
+                        context.matrices,
+                        "Name: ${it.name.string}",
+                        x + 45,
+                        y + 13,
+                        Color.WHITE.rgb
+                    )
+
+                    drawTargetFace(
+                        context, it, x.toDouble(), y.toDouble()
+                    )
+
+                    Render2DEngine.drawRect(
+                        context.matrices,
+                        x + 10,
+                        y + 7,
+                        32f,
+                        32f,
+                        Color(255, 0, 0, (150 * hurtPercentage).toInt())
+                    )
+
+                    if (nigger && (it.getStatusEffect(StatusEffects.RESISTANCE)?.amplifier ?: 0) > 0) Render2DEngine.drawRect(
+                        context.matrices,
+                        x + 10,
+                        y + 7,
+                        32f,
+                        32f,
+                        Color(0, 0, 0, 100)
+                    )
+
+                    if (theme == Theme.Rimuru) {
+                        RenderSystem.enableBlend()
+                        RenderSystem.defaultBlendFunc()
+                        context.drawTexture(
+                            KuraIdentifier("textures/slm.png"),
+                            x.toInt() - 6,
+                            y.toInt() - 12,
+                            0F,
+                            0F,
+                            28,
+                            28,
+                            28,
+                            28
+                        )
+                    }
+
+
+                } finally {
+                    matrixStack.pop()
                 }
-
-
-                matrixStack.pop()
-
-                RenderSystem.enableBlend()
 
             }
         }

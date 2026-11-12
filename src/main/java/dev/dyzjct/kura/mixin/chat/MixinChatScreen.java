@@ -1,8 +1,8 @@
 package dev.dyzjct.kura.mixin.chat;
 
 import dev.dyzjct.kura.event.events.chat.MessageSentEvent;
-import base.utils.Wrapper;
-import base.utils.chat.ChatUtil;
+import dev.dyzjct.kura.util.interfaces.Wrapper;
+import dev.dyzjct.kura.util.chat.ChatUtil;
 import dev.dyzjct.kura.Kura;
 import dev.dyzjct.kura.command.CommandManager;
 import dev.dyzjct.kura.gui.chat.GuiChat;
@@ -27,7 +27,7 @@ public class MixinChatScreen extends Screen {
     @Shadow
     public String chatLastMessage;
     @Shadow
-    public int messageHistorySize;
+    public int messageHistoryIndex;
     @Shadow
     protected TextFieldWidget chatField;
 
@@ -45,7 +45,7 @@ public class MixinChatScreen extends Screen {
         Screen currentScreen = Wrapper.getMinecraft().currentScreen;
         if (currentScreen instanceof ChatScreen && !(currentScreen instanceof GuiChat)) {
             if (chatField.getText().startsWith(Kura.Companion.getCommandPrefix().getValue())) {
-                Wrapper.getMinecraft().setScreen(new GuiChat(chatField.getText(), chatLastMessage, messageHistorySize));
+                Wrapper.getMinecraft().setScreen(new GuiChat(chatField.getText(), chatLastMessage, messageHistoryIndex));
                 cir.setReturnValue(false);
             }
         }
@@ -57,7 +57,7 @@ public class MixinChatScreen extends Screen {
      * @reason FUCK EVENT MANAGER
      */
     @Overwrite
-    public boolean sendMessage(@NotNull String message, boolean addToHistory) {
+    public void sendMessage(@NotNull String message, boolean addToHistory) {
         if (message.startsWith(Kura.Companion.getCommandPrefix().getValue())) {
             //ChatUtil.INSTANCE.sendMessage("Command Debug!");
             try {
@@ -79,16 +79,16 @@ public class MixinChatScreen extends Screen {
             chatField.setText("");
             chatField.setFocused(false);
             chatField.setEditable(false);
-            return true;
+            return;
         }
         if ((message = this.normalize(message)).isEmpty()) {
-            return true;
+            return;
         }
         MessageSentEvent messageSentEvent = new MessageSentEvent(message);
         if (ChatSuffix.INSTANCE.getDebug().getValue()) ChatUtil.INSTANCE.sendMessage("MessageSentEvent Posted!!");
         messageSentEvent.post();
         if (messageSentEvent.getCancelled()) {
-            return false;
+            return;
         }
         if (client != null) {
             if (addToHistory && client.inGameHud != null && client.inGameHud.getChatHud() != null) {
@@ -96,12 +96,11 @@ public class MixinChatScreen extends Screen {
             }
             if (client.player != null && client.getNetworkHandler() != null) {
                 if (messageSentEvent.getMessage().startsWith("/")) {
-                    this.client.player.networkHandler.sendChatCommand(message.substring(1));
+                    this.client.player.networkHandler.sendChatCommand(messageSentEvent.getMessage().substring(1));
                 } else {
                     this.client.player.networkHandler.sendChatMessage(messageSentEvent.getMessage());
                 }
             }
         }
-        return true;
     }
 }

@@ -6,7 +6,7 @@ import dev.dyzjct.kura.gui.clickgui.render.DrawScope
 import dev.dyzjct.kura.gui.clickgui.render.Padding
 import dev.dyzjct.kura.module.modules.client.UiSetting
 import dev.dyzjct.kura.setting.BooleanSetting
-import dev.dyzjct.kura.utils.animations.Easing
+import dev.dyzjct.kura.util.animation.Easing
 import java.awt.Color
 
 class BooleanComponent(

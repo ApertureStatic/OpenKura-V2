@@ -1,7 +1,7 @@
 package dev.dyzjct.kura.manager
 
-import base.utils.entity.EntityUtils.eyePosition
-import base.utils.math.vector.Vec2f
+import dev.dyzjct.kura.util.entity.EntityUtils.eyePosition
+import dev.dyzjct.kura.util.math.vector.Vec2f
 import com.mojang.authlib.GameProfile
 import com.mojang.blaze3d.systems.RenderSystem
 import dev.dyzjct.kura.event.eventbus.AlwaysListening
@@ -14,9 +14,9 @@ import dev.dyzjct.kura.event.events.render.Render3DEvent
 import dev.dyzjct.kura.module.modules.client.MovementFix
 import dev.dyzjct.kura.module.modules.client.Rotations
 import dev.dyzjct.kura.module.modules.render.PopChams
-import dev.dyzjct.kura.utils.rotation.Rotation
-import dev.dyzjct.kura.utils.rotation.RotationUtils.applySensitivityPatch
-import dev.dyzjct.kura.utils.rotation.RotationUtils.resetRotation
+import dev.dyzjct.kura.util.player.Rotation
+import dev.dyzjct.kura.util.player.RotationUtils.applySensitivityPatch
+import dev.dyzjct.kura.util.player.RotationUtils.resetRotation
 import net.minecraft.entity.player.PlayerEntity
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.MathHelper

@@ -2,17 +2,19 @@ accessWidener	v1	named
 
 accessible class net/minecraft/client/render/BackgroundRenderer$StatusEffectFogModifier
 
+accessible method net/minecraft/util/Identifier <init> (Ljava/lang/String;Ljava/lang/String;)V
+
 accessible field net/minecraft/client/MinecraftClient itemUseCooldown I
 mutable field net/minecraft/client/MinecraftClient itemUseCooldown I
 accessible field net/minecraft/client/MinecraftClient session Lnet/minecraft/client/session/Session;
 mutable field net/minecraft/client/MinecraftClient session Lnet/minecraft/client/session/Session;
 accessible field net/minecraft/client/MinecraftClient sessionService Lcom/mojang/authlib/minecraft/MinecraftSessionService;
 mutable field net/minecraft/client/MinecraftClient sessionService Lcom/mojang/authlib/minecraft/MinecraftSessionService;
-accessible field net/minecraft/client/MinecraftClient renderTickCounter Lnet/minecraft/client/render/RenderTickCounter;
-mutable field net/minecraft/client/MinecraftClient renderTickCounter Lnet/minecraft/client/render/RenderTickCounter;
+accessible field net/minecraft/client/MinecraftClient renderTickCounter Lnet/minecraft/client/render/RenderTickCounter$Dynamic;
+mutable field net/minecraft/client/MinecraftClient renderTickCounter Lnet/minecraft/client/render/RenderTickCounter$Dynamic;
 
-accessible field net/minecraft/client/render/RenderTickCounter tickTime F
-mutable field net/minecraft/client/render/RenderTickCounter tickTime F
+accessible field net/minecraft/client/render/RenderTickCounter$Dynamic tickTime F
+mutable field net/minecraft/client/render/RenderTickCounter$Dynamic tickTime F
 
 accessible method net/minecraft/entity/LivingEntity tickActiveItemStack ()V
 
@@ -96,8 +98,8 @@ accessible field net/minecraft/client/option/GameOptions enabledPlayerModelParts
 
 accessible field net/minecraft/network/packet/s2c/play/EntityStatusS2CPacket status B
 mutable field net/minecraft/network/packet/s2c/play/EntityStatusS2CPacket status B
-accessible field net/minecraft/network/packet/s2c/play/EntityStatusS2CPacket id I
-mutable field net/minecraft/network/packet/s2c/play/EntityStatusS2CPacket id I
+accessible field net/minecraft/network/packet/s2c/play/EntityStatusS2CPacket entityId I
+mutable field net/minecraft/network/packet/s2c/play/EntityStatusS2CPacket entityId I
 
 accessible field net/minecraft/network/packet/c2s/play/PlayerInteractBlockC2SPacket blockHitResult Lnet/minecraft/util/hit/BlockHitResult;
 mutable field net/minecraft/network/packet/c2s/play/PlayerInteractBlockC2SPacket blockHitResult Lnet/minecraft/util/hit/BlockHitResult;
@@ -152,8 +154,8 @@ accessible method net/minecraft/client/render/Camera setPos (Lnet/minecraft/util
 
 accessible method net/minecraft/client/network/ClientPlayerInteractionManager sendSequencedPacket (Lnet/minecraft/client/world/ClientWorld;Lnet/minecraft/client/network/SequencedPacketCreator;)V
 
-accessible field net/minecraft/client/gui/screen/ChatScreen messageHistorySize I
-mutable field net/minecraft/client/gui/screen/ChatScreen messageHistorySize I
+accessible field net/minecraft/client/gui/screen/ChatScreen messageHistoryIndex I
+mutable field net/minecraft/client/gui/screen/ChatScreen messageHistoryIndex I
 accessible field net/minecraft/client/gui/screen/ChatScreen chatLastMessage Ljava/lang/String;
 mutable field net/minecraft/client/gui/screen/ChatScreen chatLastMessage Ljava/lang/String;
 

@@ -3,8 +3,8 @@ package dev.dyzjct.kura.gui.gui.component
 import dev.dyzjct.kura.gui.gui.Panel
 import dev.dyzjct.kura.module.modules.client.Colors
 import dev.dyzjct.kura.setting.BooleanSetting
-import dev.dyzjct.kura.utils.animations.MathUtils
-import dev.dyzjct.kura.utils.math.FrameRateCounter
+import dev.dyzjct.kura.util.math.MathUtils
+import dev.dyzjct.kura.util.math.FrameRateCounter
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
 import net.minecraft.client.gui.DrawContext

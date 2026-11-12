@@ -3,7 +3,7 @@ package dev.dyzjct.kura.module.modules.client
 import dev.dyzjct.kura.KuraIdentifier
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.system.util.interfaces.DisplayEnum
+import dev.dyzjct.kura.util.interfaces.DisplayEnum
 import net.minecraft.util.Identifier
 
 object MainMenu : Module(

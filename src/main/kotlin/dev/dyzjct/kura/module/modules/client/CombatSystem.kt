@@ -6,7 +6,8 @@ import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.combat.KillAura
 import dev.dyzjct.kura.module.modules.combat.AnchorAura
 import dev.dyzjct.kura.module.modules.crystal.AutoCrystal
-import dev.dyzjct.kura.utils.TimerUtils
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
 import net.minecraft.item.EndCrystalItem
 import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket

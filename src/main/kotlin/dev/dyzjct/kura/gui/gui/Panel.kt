@@ -11,8 +11,8 @@ import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.HUDModule
 import dev.dyzjct.kura.module.ModuleManager
 import dev.dyzjct.kura.module.modules.client.Colors
-import dev.dyzjct.kura.utils.animations.Animation
-import dev.dyzjct.kura.utils.animations.EaseBackIn
+import dev.dyzjct.kura.util.animation.Animation
+import dev.dyzjct.kura.util.animation.EaseBackIn
 import net.minecraft.client.gui.DrawContext
 import org.lwjgl.opengl.GL11
 import java.awt.Color

@@ -1,6 +1,6 @@
 package dev.dyzjct.kura
 
-import base.utils.threads.BackgroundScope
+import dev.dyzjct.kura.util.concurrent.BackgroundScope
 import dev.dyzjct.kura.command.CommandManager
 import dev.dyzjct.kura.event.eventbus.AlwaysListening
 import dev.dyzjct.kura.manager.*
@@ -8,7 +8,8 @@ import dev.dyzjct.kura.module.ModuleManager
 import dev.dyzjct.kura.module.modules.client.ClickGui
 import dev.dyzjct.kura.module.modules.client.HUDEditor
 import dev.dyzjct.kura.setting.StringSetting
-import dev.dyzjct.kura.utils.math.LagCompensator
+import dev.dyzjct.kura.util.math.LagCompensator
+import dev.dyzjct.kura.util.math.TpsCalculator
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 import kotlin.io.path.Path
@@ -16,7 +17,7 @@ import kotlin.io.path.Path
 class Kura : AlwaysListening {
     companion object {
         const val MOD_NAME = "Kura"
-        const val VERSION = "v1.0.5"
+        const val VERSION = "v2.0.5"
         var logger: Logger = LogManager.getLogger("Kura")
         var commandPrefix = StringSetting("CommandPrefix", null, ".")
         var DISPLAY_NAME = "$MOD_NAME-$VERSION | Have a nice day!"

@@ -4,7 +4,7 @@ import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.event.events.screen.GuiScreenEvent
 import dev.dyzjct.kura.event.eventbus.safeEventListener
-import base.utils.chat.ChatUtil
+import dev.dyzjct.kura.util.chat.ChatUtil
 import net.minecraft.client.gui.screen.DeathScreen
 
 object AutoRespawn : Module(

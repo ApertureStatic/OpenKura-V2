@@ -1,16 +1,17 @@
 package dev.dyzjct.kura.module.modules.render
 
-import base.utils.math.distanceSqTo
-import base.utils.math.distanceSqToCenter
+import dev.dyzjct.kura.util.math.distanceSqTo
+import dev.dyzjct.kura.util.math.distanceSqToCenter
 import dev.dyzjct.kura.event.eventbus.safeConcurrentListener
 import dev.dyzjct.kura.event.events.TickEvent
 import dev.dyzjct.kura.event.events.render.Render3DEvent
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.system.render.graphic.Render3DEngine
-import dev.dyzjct.kura.utils.TimerUtils
-import dev.dyzjct.kura.utils.extension.sq
-import dev.dyzjct.kura.utils.extension.synchronized
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.extension.sq
+import dev.dyzjct.kura.util.extension.synchronized
 import net.minecraft.entity.decoration.EndCrystalEntity
 import net.minecraft.util.math.BlockPos
 import java.awt.Color
@@ -78,7 +79,7 @@ object CrystalRender :
             Render3DEngine.drawSphere(
                 event.matrices,
                 entity,
-                rad / fadeSpeed.value.toFloat(),
+                rad / fadeSpeed.value.coerceAtLeast(1.0).toFloat(),
                 height / 1000.toFloat(),
                 lineWidth.value,
                 color.value

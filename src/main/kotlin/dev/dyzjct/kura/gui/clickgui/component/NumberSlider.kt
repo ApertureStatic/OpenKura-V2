@@ -5,9 +5,9 @@ import dev.dyzjct.kura.gui.clickgui.render.DrawDelegate
 import dev.dyzjct.kura.gui.clickgui.render.DrawScope
 import dev.dyzjct.kura.module.modules.client.UiSetting
 import dev.dyzjct.kura.setting.NumberSetting
-import dev.dyzjct.kura.utils.animations.AnimationFlag
-import dev.dyzjct.kura.utils.animations.Easing
-import dev.dyzjct.kura.utils.animations.MathUtils
+import dev.dyzjct.kura.util.animation.AnimationFlag
+import dev.dyzjct.kura.util.animation.Easing
+import dev.dyzjct.kura.util.math.MathUtils
 import org.lwjgl.glfw.GLFW
 import java.awt.Color
 

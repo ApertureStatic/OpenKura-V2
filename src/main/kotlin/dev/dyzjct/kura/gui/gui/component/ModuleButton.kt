@@ -9,8 +9,9 @@ import dev.dyzjct.kura.module.HUDModule
 import dev.dyzjct.kura.module.modules.client.ClickGui
 import dev.dyzjct.kura.module.modules.client.Colors
 import dev.dyzjct.kura.setting.*
-import dev.dyzjct.kura.utils.TimerUtils
-import dev.dyzjct.kura.utils.animations.Easing
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.animation.Easing
 import net.minecraft.client.gui.DrawContext
 import java.awt.Color
 

@@ -5,7 +5,7 @@ import dev.dyzjct.kura.setting.DoubleSetting
 import dev.dyzjct.kura.setting.FloatSetting
 import dev.dyzjct.kura.setting.IntegerSetting
 import dev.dyzjct.kura.setting.Setting
-import dev.dyzjct.kura.utils.animations.MathUtils
+import dev.dyzjct.kura.util.math.MathUtils
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
 import net.minecraft.client.gui.DrawContext

@@ -2,6 +2,7 @@ package dev.dyzjct.kura.module.modules.render
 
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
+import net.minecraft.component.DataComponentTypes
 import net.minecraft.item.ItemStack
 
 object ToolTips : Module(name = "ToolTips", category = Category.RENDER) {
@@ -11,7 +12,14 @@ object ToolTips : Module(name = "ToolTips", category = Category.RENDER) {
     var shulkerRegear = bsetting("ShulkerRegear", true)
 
     fun hasItems(itemStack: ItemStack): Boolean {
-        val compoundTag = itemStack.getSubNbt("BlockEntityTag")
-        return compoundTag != null && compoundTag.contains("Items", 9)
+        val container = itemStack.get(DataComponentTypes.CONTAINER)
+        if (container != null) {
+            return container.iterateNonEmpty().iterator().hasNext()
+        }
+        val customData = itemStack.get(DataComponentTypes.BLOCK_ENTITY_DATA)
+        if (customData != null && customData.contains("Items")) {
+            return true
+        }
+        return false
     }
 }

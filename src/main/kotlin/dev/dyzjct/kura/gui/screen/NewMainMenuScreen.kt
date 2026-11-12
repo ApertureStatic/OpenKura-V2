@@ -6,7 +6,6 @@ import dev.dyzjct.kura.KuraIdentifier
 import dev.dyzjct.kura.module.modules.client.MainMenu
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
-import dev.dyzjct.kura.utils.BlurRenderer
 import net.minecraft.client.MinecraftClient
 import net.minecraft.client.gui.DrawContext
 import net.minecraft.client.gui.screen.Screen
@@ -37,7 +36,6 @@ class NewMainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
     private var titleAlpha = 0.0f
     private var openTime: Long = 0
 
-    private var blurRenderer: BlurRenderer
 
     private class ButtonAnimation(var targetX: Float, var targetY: Float, var startX: Float, var startY: Float) {
         var hoverAlpha: Float = 0.0f
@@ -45,9 +43,6 @@ class NewMainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
         var isHovering: Boolean = false
     }
 
-    init {
-        blurRenderer = BlurRenderer()
-    }
 
     override fun init() {
         super.init()
@@ -161,7 +156,6 @@ class NewMainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
         context.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F)
         context.matrices.pop()
 
-        context.matrices.push()
         drawTextEpsilon(
             context,
             "ura",
@@ -180,7 +174,7 @@ class NewMainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
         val versionColor = Color(Color.BLACK.red, Color.BLACK.green, Color.BLACK.blue, (255 * textAlpha).toInt())
         drawText(
             context,
-            Kura.MOD_NAME + " " + Kura.VERSION + "-mc" + "1.20.4" + ".",
+            Kura.MOD_NAME + " " + Kura.VERSION + "-mc" + net.minecraft.SharedConstants.getGameVersion().name + ".",
             2f,
             height - FontRenderers.default.getFontHeight("Kura") - 1,
             1f,
@@ -370,7 +364,7 @@ class NewMainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
     private fun drawText(context: DrawContext, text: String, x: Float, y: Float, scale: Float, color: Color) {
         context.matrices.push()
         context.matrices.translate(x, y, 0f)
-        context.matrices.scale(scale, scale, 0f)
+        context.matrices.scale(scale, scale, 1f)
         FontRenderers.default.drawString(context.matrices, text, 0.0, 0.0, color.rgb)
         context.matrices.pop()
     }
@@ -378,13 +372,12 @@ class NewMainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
     private fun drawTextEpsilon(context: DrawContext, text: String, x: Float, y: Float, scale: Float, color: Color) {
         context.matrices.push()
         context.matrices.translate(x, y, 0f)
-        context.matrices.scale(scale, scale, 0f)
+        context.matrices.scale(scale, scale, 1f)
         FontRenderers.epsilon.drawString(context.matrices, text, 0.0, 0.0, color.rgb)
         context.matrices.pop()
     }
 
     private fun playClickSound() {
-        blurRenderer.close()
 //        mc.getSoundManager().play(PositionedSoundInstance.master(SoundEvent.UI_BUTTON_CLICK, 1.0f))
     }
 

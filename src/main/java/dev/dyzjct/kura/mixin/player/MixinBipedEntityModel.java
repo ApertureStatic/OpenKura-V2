@@ -1,6 +1,6 @@
 package dev.dyzjct.kura.mixin.player;
 
-import base.utils.chat.ChatUtil;
+import dev.dyzjct.kura.util.chat.ChatUtil;
 import dev.dyzjct.kura.manager.EventAccessManager;
 import dev.dyzjct.kura.module.modules.render.AnimationRemover;
 import net.minecraft.client.MinecraftClient;

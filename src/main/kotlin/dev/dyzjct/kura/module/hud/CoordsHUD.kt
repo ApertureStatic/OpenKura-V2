@@ -4,8 +4,8 @@ import dev.dyzjct.kura.module.HUDModule
 import dev.dyzjct.kura.module.modules.client.Colors
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
-import base.utils.chat.ChatUtil
-import base.utils.concurrent.threads.runSafe
+import dev.dyzjct.kura.util.chat.ChatUtil
+import dev.dyzjct.kura.util.concurrent.runSafe
 import net.minecraft.client.gui.DrawContext
 import net.minecraft.world.dimension.DimensionTypes
 
@@ -28,5 +28,5 @@ object CoordsHUD : HUDModule(name = "CoordsHUD", langName = "坐标显示", x = 
 
     private fun setRed(str: String) = ChatUtil.RED + str + ChatUtil.RESET
 
-    private fun SafeClientEvent.isPlayerInHell() = player.world.dimensionKey == DimensionTypes.THE_NETHER
+    private fun SafeClientEvent.isPlayerInHell() = player.world.dimensionEntry.matchesKey(DimensionTypes.THE_NETHER)
 }

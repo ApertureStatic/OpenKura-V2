@@ -1,23 +1,24 @@
 package dev.dyzjct.kura.module.modules.combat
 
-import base.utils.combat.getTarget
-import base.utils.entity.EntityUtils.boxCheck
-import base.utils.inventory.slot.firstBlock
-import base.utils.inventory.slot.hotbarSlots
-import base.utils.math.distanceSqToCenter
-import base.utils.math.toBox
-import base.utils.player.getTargetSpeed
+import dev.dyzjct.kura.util.combat.getTarget
+import dev.dyzjct.kura.util.entity.EntityUtils.boxCheck
+import dev.dyzjct.kura.util.inventory.slot.firstBlock
+import dev.dyzjct.kura.util.inventory.slot.hotbarSlots
+import dev.dyzjct.kura.util.math.distanceSqToCenter
+import dev.dyzjct.kura.util.math.toBox
+import dev.dyzjct.kura.util.player.getTargetSpeed
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbar
 import dev.dyzjct.kura.manager.HotbarManager.swapSpoof
 import dev.dyzjct.kura.manager.RotationManager.applyRotation
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem
-import dev.dyzjct.kura.utils.TimerUtils
-import dev.dyzjct.kura.utils.block.BlockUtil.checkNearBlocksExtended
-import dev.dyzjct.kura.utils.extension.fastPos
-import dev.dyzjct.kura.utils.extension.sendSequencedPacket
-import dev.dyzjct.kura.utils.extension.sq
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.world.BlockUtil.checkNearBlocksExtended
+import dev.dyzjct.kura.util.extension.fastPos
+import dev.dyzjct.kura.util.extension.sendSequencedPacket
+import dev.dyzjct.kura.util.extension.sq
 import net.minecraft.block.Blocks
 
 object HeadTrap : Module(name = "HeadTrap", description = "1!5!", category = Category.COMBAT) {

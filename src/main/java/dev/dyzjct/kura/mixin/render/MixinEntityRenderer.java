@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 @Mixin(EntityRenderer.class)
 public class MixinEntityRenderer<T extends Entity> {
     @Inject(method = "renderLabelIfPresent", at = @At("HEAD"), cancellable = true)
-    private void renderLabelIfPresent(T entity, Text text, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, CallbackInfo info) {
+    private void renderLabelIfPresent(T entity, Text text, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, float tickDelta, CallbackInfo info) {
         if (entity instanceof PlayerEntity && NameTags.INSTANCE.isEnabled()) {
             info.cancel();
         }
@@ -43,10 +43,13 @@ public class MixinEntityRenderer<T extends Entity> {
 
     @Inject(method = "render", at = @At("RETURN"), locals = LocalCapture.CAPTURE_FAILHARD)
     public void renderEntityPost(T entity, float yaw, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, CallbackInfo ci) {
-        RenderEntityEvent.setRenderingEntities(false);
-        if (entity == null || !RenderEntityEvent.getRenderingEntities()) return;
+        if (entity == null) return;
 
         RenderEntityEvent event = new RenderEntityEvent.All.Post(entity, yaw, tickDelta, matrices, vertexConsumers, light);
-        event.post();
+        try {
+            event.post();
+        } finally {
+            RenderEntityEvent.setRenderingEntities(false);
+        }
     }
 }

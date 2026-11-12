@@ -20,35 +20,35 @@ out vec4 fragColor;
 #define WEIGHT_10 0.0023084444094977354
 
 void main() {
-    fragColor = texture2D(background, coord0) * WEIGHT_0;
+    fragColor = texture(background, coord0) * WEIGHT_0;
 
-    fragColor += texture2D(background, coords[0].xy) * WEIGHT_1;
-    fragColor += texture2D(background, coords[0].zw) * WEIGHT_1;
+    fragColor += texture(background, coords[0].xy) * WEIGHT_1;
+    fragColor += texture(background, coords[0].zw) * WEIGHT_1;
 
-    fragColor += texture2D(background, coords[1].xy) * WEIGHT_2;
-    fragColor += texture2D(background, coords[1].zw) * WEIGHT_2;
+    fragColor += texture(background, coords[1].xy) * WEIGHT_2;
+    fragColor += texture(background, coords[1].zw) * WEIGHT_2;
 
-    fragColor += texture2D(background, coords[2].xy) * WEIGHT_3;
-    fragColor += texture2D(background, coords[2].zw) * WEIGHT_3;
+    fragColor += texture(background, coords[2].xy) * WEIGHT_3;
+    fragColor += texture(background, coords[2].zw) * WEIGHT_3;
 
-    fragColor += texture2D(background, coords[3].xy) * WEIGHT_4;
-    fragColor += texture2D(background, coords[3].zw) * WEIGHT_4;
+    fragColor += texture(background, coords[3].xy) * WEIGHT_4;
+    fragColor += texture(background, coords[3].zw) * WEIGHT_4;
 
-    fragColor += texture2D(background, coords[4].xy) * WEIGHT_5;
-    fragColor += texture2D(background, coords[4].zw) * WEIGHT_5;
+    fragColor += texture(background, coords[4].xy) * WEIGHT_5;
+    fragColor += texture(background, coords[4].zw) * WEIGHT_5;
 
-    fragColor += texture2D(background, coords[5].xy) * WEIGHT_6;
-    fragColor += texture2D(background, coords[5].zw) * WEIGHT_6;
+    fragColor += texture(background, coords[5].xy) * WEIGHT_6;
+    fragColor += texture(background, coords[5].zw) * WEIGHT_6;
 
-    fragColor += texture2D(background, coords[6].xy) * WEIGHT_7;
-    fragColor += texture2D(background, coords[6].zw) * WEIGHT_7;
+    fragColor += texture(background, coords[6].xy) * WEIGHT_7;
+    fragColor += texture(background, coords[6].zw) * WEIGHT_7;
 
-    fragColor += texture2D(background, coords[7].xy) * WEIGHT_8;
-    fragColor += texture2D(background, coords[7].zw) * WEIGHT_8;
+    fragColor += texture(background, coords[7].xy) * WEIGHT_8;
+    fragColor += texture(background, coords[7].zw) * WEIGHT_8;
 
-    fragColor += texture2D(background, coords[8].xy) * WEIGHT_9;
-    fragColor += texture2D(background, coords[8].zw) * WEIGHT_9;
+    fragColor += texture(background, coords[8].xy) * WEIGHT_9;
+    fragColor += texture(background, coords[8].zw) * WEIGHT_9;
 
-    fragColor += texture2D(background, coords[9].xy) * WEIGHT_10;
-    fragColor += texture2D(background, coords[9].zw) * WEIGHT_10;
+    fragColor += texture(background, coords[9].xy) * WEIGHT_10;
+    fragColor += texture(background, coords[9].zw) * WEIGHT_10;
 }

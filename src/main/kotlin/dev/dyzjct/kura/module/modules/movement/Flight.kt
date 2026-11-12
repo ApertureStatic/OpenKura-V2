@@ -2,12 +2,13 @@ package dev.dyzjct.kura.module.modules.movement
 
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.utils.TimerUtils
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
 import dev.dyzjct.kura.event.events.player.PlayerMoveEvent
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.event.eventbus.safeEventListener
-import dev.dyzjct.kura.system.util.interfaces.DisplayEnum
-import base.utils.world.noCollision
+import dev.dyzjct.kura.util.interfaces.DisplayEnum
+import dev.dyzjct.kura.util.world.noCollision
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket.Full
 import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket
 import net.minecraft.util.math.Box

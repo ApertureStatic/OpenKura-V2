@@ -1,8 +1,8 @@
 package dev.dyzjct.kura.module.modules.combat
 
-import base.utils.chat.ChatUtil
-import base.utils.math.distanceSqTo
-import base.utils.math.sq
+import dev.dyzjct.kura.util.chat.ChatUtil
+import dev.dyzjct.kura.util.math.distanceSqTo
+import dev.dyzjct.kura.util.math.sq
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbarWithSetting
 import dev.dyzjct.kura.manager.RotationManager
@@ -13,11 +13,12 @@ import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem
 import dev.dyzjct.kura.module.modules.client.CombatSystem.swing
 import dev.dyzjct.kura.module.modules.crystal.CrystalDamageCalculator.calcDamage
-import dev.dyzjct.kura.utils.TimerUtils
-import dev.dyzjct.kura.utils.block.BlockUtil.canSee
-import dev.dyzjct.kura.utils.block.BlockUtil.getNeighbor
-import dev.dyzjct.kura.utils.block.getBlock
-import dev.dyzjct.kura.utils.extension.fastPos
+import dev.dyzjct.kura.util.time.TickTimer
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.world.BlockUtil.canSee
+import dev.dyzjct.kura.util.world.BlockUtil.getNeighbor
+import dev.dyzjct.kura.util.world.getBlock
+import dev.dyzjct.kura.util.extension.fastPos
 import net.minecraft.block.Blocks
 import net.minecraft.entity.Entity
 import net.minecraft.entity.LivingEntity

@@ -4,7 +4,7 @@ import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.HUDModule
 import dev.dyzjct.kura.module.modules.client.Colors
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
-import base.utils.chat.ChatUtil.SECTIONSIGN
+import dev.dyzjct.kura.util.chat.ChatUtil.SECTIONSIGN
 import net.minecraft.client.gui.DrawContext
 
 object RamHUD : HUDModule(name = "Ram", langName = "内存显示", x = 160f, y = 160f, category = Category.HUD) {

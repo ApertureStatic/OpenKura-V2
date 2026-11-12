@@ -1,7 +1,7 @@
 package dev.dyzjct.kura.module.modules.misc
 
-import base.utils.chat.ChatUtil
-import base.utils.sound.SoundPlayer
+import dev.dyzjct.kura.util.chat.ChatUtil
+import dev.dyzjct.kura.util.sound.SoundPlayer
 import dev.dyzjct.kura.Kura
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.event.events.TickEvent

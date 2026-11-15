@@ -6,6 +6,8 @@ import dev.dyzjct.kura.manager.HotbarManager.spoofHotbar
 import dev.dyzjct.kura.module.modules.client.CombatSystem
 import dev.dyzjct.kura.util.entity.EntityUtils.eyePosition
 import dev.dyzjct.kura.util.extension.EnumSet
+import dev.dyzjct.kura.util.extension.fastPos
+import dev.dyzjct.kura.util.extension.sendSequencedPacket
 import dev.dyzjct.kura.util.extension.sq
 import dev.dyzjct.kura.util.inventory.HotbarSlot
 import dev.dyzjct.kura.util.math.distanceSqTo
@@ -16,7 +18,6 @@ import net.minecraft.block.Blocks
 import net.minecraft.item.BlockItem
 import net.minecraft.item.ItemPlacementContext
 import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket
-import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket
 import net.minecraft.sound.SoundCategory
 import net.minecraft.util.Hand
 import net.minecraft.util.hit.BlockHitResult
@@ -300,7 +301,9 @@ fun SafeClientEvent.placeBlock(
     val sneak = !player.isSneaking && blockBlacklist.contains(world.getBlock(placeInfo.pos))
     if (sneak) connection.sendPacket(ClientCommandC2SPacket(player, ClientCommandC2SPacket.Mode.PRESS_SHIFT_KEY))
 
-    connection.sendPacket(placeInfo.toPlacePacket(hand))
+    sendSequencedPacket(world) {
+        fastPos(placeInfo.pos, placeInfo.side, hand, sequence = it, hitVec = placeInfo.hitVec, render = false)
+    }
     player.swingHand(hand)
 
     if (sneak) connection.sendPacket(ClientCommandC2SPacket(player, ClientCommandC2SPacket.Mode.RELEASE_SHIFT_KEY))
@@ -338,10 +341,11 @@ fun SafeClientEvent.placeBlock(
 
     val sneak = !player.isSneaking && blockBlacklist.contains(world.getBlock(placeInfo.pos))
     if (sneak) connection.sendPacket(ClientCommandC2SPacket(player, ClientCommandC2SPacket.Mode.PRESS_SHIFT_KEY))
-    val packet = placeInfo.toPlacePacket(Hand.MAIN_HAND)
 
     spoofHotbar(slot) {
-        connection.sendPacket(packet)
+        sendSequencedPacket(world) {
+            fastPos(placeInfo.pos, placeInfo.side, sequence = it, hitVec = placeInfo.hitVec, render = false)
+        }
     }
     player.swingHand(Hand.MAIN_HAND)
 
@@ -368,13 +372,6 @@ fun SafeClientEvent.placeBlock(
         (soundType?.getPitch() ?: 1f) * 0.8f
     )
 }
-
-fun PlaceInfo.toPlacePacket(hand: Hand, sequence: Int = 0) =
-    PlayerInteractBlockC2SPacket(
-        hand,
-        BlockHitResult(hitVec, side, pos, false),
-        sequence
-    )
 
 fun SafeClientEvent.isStrictDirection(pos: BlockPos, side: Direction): Boolean {
     val blockState: BlockState = world.getBlockState(pos)

@@ -2,29 +2,37 @@ package dev.dyzjct.kura.module.modules.movement
 
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.util.time.TickTimer
 import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.event.events.player.PlayerMotionEvent
+import dev.dyzjct.kura.event.events.player.PlayerMoveEvent
 import dev.dyzjct.kura.event.events.player.PlayerTravelEvent
+import dev.dyzjct.kura.event.eventbus.StageType
+import dev.dyzjct.kura.util.interfaces.DisplayEnum
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.util.player.MovementUtils.calcMoveYaw
+import net.minecraft.entity.projectile.FireworkRocketEntity
 import net.minecraft.item.Items
+import net.minecraft.util.math.MathHelper
+import net.minecraft.util.math.Vec3d
 import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket
 import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket
 import kotlin.math.*
 
 object ElytraFly : Module(name = "ElytraFly", category = Category.MOVEMENT) {
-    private var speedControl by fsetting("Speed", 1.81f, 0.1f, 10f)
-    private var upSpeed by fsetting("UpSpeed", 1.2f, 0.1f, 5f)
-    private var downSpeed by fsetting("DownSpeed", 1f, 0.1f, 5f)
-    private val accelerateTime by fsetting("AccelerateTime", 0.0f, 0.0f, 20.0f)
-    private val accelerateStartSpeed by isetting("StartSpeed", 100, 0, 100)
-    private var boostPitchControl by isetting("BaseBoostPitch", 20, 0, 90)
-    private val forwardPitch by isetting("ForwardPitch", 0, -90, 90)
-    private var legacyLookBoost by bsetting("LockBoost", true)
-    private var ncpStrict by bsetting("NCPStrict", false)
-    private var pitchSpoof by bsetting("PitchSpoof", false)
+    private val mode = msetting("Mode", Mode.Legacy)
+    private val boostControl by bsetting("Accel", true).enumIs(mode, Mode.Control)
+    private var speedControl by fsetting("Speed", 1.81f, 0.1f, 10f).enumIs(mode, Mode.Legacy)
+    private var upSpeed by fsetting("UpSpeed", 1.2f, 0.1f, 5f).enumIs(mode, Mode.Legacy)
+    private var downSpeed by fsetting("DownSpeed", 1f, 0.1f, 5f).enumIs(mode, Mode.Legacy)
+    private val accelerateTime by fsetting("AccelerateTime", 0.0f, 0.0f, 20.0f).enumIs(mode, Mode.Legacy)
+    private val accelerateStartSpeed by isetting("StartSpeed", 100, 0, 100).enumIs(mode, Mode.Legacy)
+    private var boostPitchControl by isetting("BaseBoostPitch", 20, 0, 90).enumIs(mode, Mode.Legacy)
+    private val forwardPitch by isetting("ForwardPitch", 0, -90, 90).enumIs(mode, Mode.Legacy)
+    private var legacyLookBoost by bsetting("LockBoost", true).enumIs(mode, Mode.Legacy)
+    private var ncpStrict by bsetting("NCPStrict", false).enumIs(mode, Mode.Legacy)
+    private var pitchSpoof by bsetting("PitchSpoof", false).enumIs(mode, Mode.Legacy)
     private val instantFlyTimer = TimerUtils()
     private var isStandingStillH = false
     private var isStandingStill = false
@@ -44,6 +52,7 @@ object ElytraFly : Module(name = "ElytraFly", category = Category.MOVEMENT) {
 
     init {
         onPacketReceive {
+            if (mode.value != Mode.Legacy) return@onPacketReceive
             if (player.isSpectator || !elytraIsEquipped || elytraDurability <= 1 || !isFlying) return@onPacketReceive
             if (it.packet is PlayerPositionLookS2CPacket) {
                 it.packet.pitch = player.pitch
@@ -51,7 +60,7 @@ object ElytraFly : Module(name = "ElytraFly", category = Category.MOVEMENT) {
         }
 
         onPacketSend { event ->
-            if (player.isFallFlying && pitchSpoof) {
+            if (mode.value == Mode.Legacy && player.isFallFlying && pitchSpoof) {
                 when (event.packet) {
                     is PlayerMoveC2SPacket -> {
                         when (event.packet) {
@@ -75,7 +84,27 @@ object ElytraFly : Module(name = "ElytraFly", category = Category.MOVEMENT) {
             }
         }
 
+        safeEventListener<PlayerMotionEvent> {
+            if (it.stageType == StageType.START && shouldControlFlight()) {
+                it.setRotation(controlYaw(), controlPitch())
+            }
+        }
+
+        safeEventListener<PlayerMoveEvent> {
+            if (!shouldControlFlight() || !boostControl || shouldFreezeControl()) return@safeEventListener
+            val yaw = Math.toRadians(controlYaw().toDouble())
+            val x = it.vec.x - sin(yaw) * 0.0264444413
+            val z = it.vec.z + cos(yaw) * 0.0264444413
+            player.setVelocity(x, player.velocity.y, z)
+            it.vec = Vec3d(x, it.vec.y, z)
+            it.cancel()
+        }
+
         safeEventListener<PlayerTravelEvent> {
+            if (mode.value == Mode.Control) {
+                if (shouldFreezeControl()) it.cancel()
+                return@safeEventListener
+            }
             if (player.isSpectator) return@safeEventListener
             val armorSlot = player.inventory.armor[2]
             elytraIsEquipped = armorSlot.item == Items.ELYTRA
@@ -110,6 +139,62 @@ object ElytraFly : Module(name = "ElytraFly", category = Category.MOVEMENT) {
                 //spoofRotation()
             }
         }
+    }
+
+    override fun getHudInfo(): String = mode.value.name
+
+    fun shouldControlFlight(): Boolean {
+        val player = mc.player ?: return false
+        val chest = player.inventory.armor[2]
+        return isEnabled && mode.value == Mode.Control && !player.isSpectator && !player.hasVehicle() &&
+            player.isFallFlying && chest.item == Items.ELYTRA && chest.maxDamage - chest.damage > 1
+    }
+
+    fun shouldFreezeControl(): Boolean {
+        if (!shouldControlFlight()) return false
+        val input = mc.player!!.input
+        return input.movementForward == 0f && input.movementSideways == 0f &&
+            mc.options.jumpKey.isPressed == mc.options.sneakKey.isPressed
+    }
+
+    fun controlYaw(): Float {
+        var yaw = mc.player?.yaw ?: return 0f
+        val forward = mc.options.forwardKey.isPressed
+        val back = mc.options.backKey.isPressed
+        val left = mc.options.leftKey.isPressed
+        val right = mc.options.rightKey.isPressed
+        if (forward && !back) {
+            if (left && !right) yaw -= 45f
+            else if (right && !left) yaw += 45f
+        } else if (back && !forward) {
+            yaw += 180f
+            if (left && !right) yaw += 45f
+            else if (right && !left) yaw -= 45f
+        } else if (left && !right) yaw -= 90f
+        else if (right && !left) yaw += 90f
+        return MathHelper.wrapDegrees(yaw)
+    }
+
+    fun controlPitch(): Float {
+        val player = mc.player ?: return 0f
+        val boosted = mc.world?.entities?.any {
+            it is FireworkRocketEntity && it.isAlive && !it.isRemoved &&
+                (it.shooter === player || it.dataTracker.get(FireworkRocketEntity.SHOOTER_ENTITY_ID)
+                    .orElse(-1) == player.id)
+        } == true
+        val moving = player.input.movementForward != 0f || player.input.movementSideways != 0f
+        val jumping = mc.options.jumpKey.isPressed && !mc.options.sneakKey.isPressed
+        val sneaking = mc.options.sneakKey.isPressed && !mc.options.jumpKey.isPressed
+        if (jumping) return if (boosted && !moving) -90f else -50f
+        if (sneaking) return if (boosted && !moving) 90f else 50f
+        return if (boosted) 0f else 0.1f
+    }
+
+    fun controlVector(): Vec3d = Vec3d.fromPolar(controlPitch(), controlYaw())
+
+    private enum class Mode(override val displayName: CharSequence) : DisplayEnum {
+        Legacy("Legacy"),
+        Control("Control")
     }
 
     private fun SafeClientEvent.getYaw(): Double {

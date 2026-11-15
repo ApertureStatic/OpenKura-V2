@@ -5,8 +5,6 @@ import dev.dyzjct.kura.gui.clickgui.render.DrawDelegate
 import dev.dyzjct.kura.gui.clickgui.render.DrawScope
 import dev.dyzjct.kura.module.AbstractModule
 import dev.dyzjct.kura.module.modules.client.ClickGui
-import dev.dyzjct.kura.util.time.TickTimer
-import dev.dyzjct.kura.util.time.TimerUtils
 import org.lwjgl.glfw.GLFW
 import java.awt.Color
 
@@ -19,7 +17,6 @@ class BindComponent(
     override var drawDelegate: DrawDelegate
 ) : Component, Visible {
     private var waitingForBinding = false
-    private var renderTimer = TimerUtils()
 
     override fun isVisible(): Boolean {
         return true
@@ -35,9 +32,7 @@ class BindComponent(
         drawText("Bind", textColor, verticalAlignment = Alignment.CENTER)
 
         drawText(
-            if (!renderTimer.passed(1200)) {
-                "HoldEnable: ${if (module.holdToEnable) "Yes" else "No"}"
-            } else if (waitingForBinding) {
+            if (waitingForBinding) {
                 "[...]"
             } else {
                 module.getBindName()
@@ -53,13 +48,6 @@ class BindComponent(
         when (button) {
             0 -> {
                 waitingForBinding = !waitingForBinding
-            }
-
-            2 -> {
-                if (module.bind != 0) {
-                    module.holdToEnable = !module.holdToEnable
-                    renderTimer.reset()
-                }
             }
 
             3 -> {

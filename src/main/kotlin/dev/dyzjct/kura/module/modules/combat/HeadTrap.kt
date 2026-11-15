@@ -80,13 +80,13 @@ object HeadTrap : Module(name = "HeadTrap", description = "1!5!", category = Cat
                                     if (bypass.value) {
                                         swapSpoof(slot) {
                                             sendSequencedPacket(world) {
-                                                fastPos(block.position.offset(block.facing))
+                                                fastPos(block.position.offset(block.facing), sequence = it)
                                             }
                                         }
                                     } else {
                                         spoofHotbar(slot) {
                                             sendSequencedPacket(world) {
-                                                fastPos(block.position.offset(block.facing))
+                                                fastPos(block.position.offset(block.facing), sequence = it)
                                             }
                                         }
                                     }

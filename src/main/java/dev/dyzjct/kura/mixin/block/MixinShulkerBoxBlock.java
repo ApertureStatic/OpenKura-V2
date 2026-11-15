@@ -17,6 +17,6 @@ import java.util.List;
 public class MixinShulkerBoxBlock {
     @Inject(method = "appendTooltip", at = @At("HEAD"), cancellable = true)
     private void onAppendTooltip(ItemStack stack, Item.TooltipContext context, List<Text> tooltip, TooltipType type, CallbackInfo info) {
-        if (ToolTips.INSTANCE.getStorage().getValue()) info.cancel();
+        if (ToolTips.INSTANCE.isEnabled() && ToolTips.INSTANCE.getStorage().getValue()) info.cancel();
     }
 }

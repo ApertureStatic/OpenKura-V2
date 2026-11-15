@@ -2,10 +2,7 @@ package dev.dyzjct.kura.gui.gui.component
 
 import dev.dyzjct.kura.gui.gui.Panel
 import dev.dyzjct.kura.module.modules.client.ClickGui
-import dev.dyzjct.kura.module.modules.client.Colors
 import dev.dyzjct.kura.setting.IntegerSetting
-import dev.dyzjct.kura.util.time.TickTimer
-import dev.dyzjct.kura.util.time.TimerUtils
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
 import net.minecraft.client.gui.DrawContext
 import org.lwjgl.glfw.GLFW
@@ -13,7 +10,6 @@ import java.awt.Color
 
 class BindButton(var module: dev.dyzjct.kura.module.AbstractModule, width: Double, height: Double, father: Panel?) : SettingButton<Int>() {
     private var isListening = false
-    private var renderTimer = TimerUtils()
 
     init {
         this.width = width
@@ -24,17 +20,6 @@ class BindButton(var module: dev.dyzjct.kura.module.AbstractModule, width: Doubl
     }
 
     override fun render(context: DrawContext, mouseX: Double, mouseY: Double, partialTicks: Float) {
-        if (!renderTimer.passed(1200)) {
-            FontRenderers.lexend.drawString(
-                context.matrices,
-                "HoldEnable: ${if (module.holdToEnable) "Yes" else "No"}",
-                x + 6,
-                y + (height / 2) - (6 / 2f),
-                Colors.fontColor.value.rgb,
-                true
-            )
-            return
-        }
         if (this.isListening) {
             FontRenderers.lexend.drawString(
                 context.matrices, "...", (x + 6.0),
@@ -69,11 +54,6 @@ class BindButton(var module: dev.dyzjct.kura.module.AbstractModule, width: Doubl
         when (button) {
             0 -> {
                 isListening = !isListening
-            }
-
-            2 -> {
-                module.holdToEnable = !module.holdToEnable
-                renderTimer.reset()
             }
 
             3 -> {

@@ -176,7 +176,6 @@ object FileManager {
                 val jsonModule = JsonObject()
                 jsonModule.addProperty("Enable", module.isEnabled)
                 jsonModule.addProperty("Visible", module.isVisible)
-                jsonModule.addProperty("HoldEnable", module.holdToEnable)
                 jsonModule.addProperty("Bind", module.bind)
                 if (module.settingList.isNotEmpty()) {
                     for (setting in module.settingList) {
@@ -299,9 +298,6 @@ object FileManager {
                         if (moduleJason["Visible"] == null) {
                             moduleJason.addProperty("Visible", module.isVisible)
                         }
-                        if (moduleJason["HoldEnable"] == null) {
-                            moduleJason.addProperty("HoldEnable", module.holdToEnable)
-                        }
                         val jsonModule = getModuleByName(module.moduleName)
                         val enabled = moduleJason["Enable"].asBoolean
                         val visible = moduleJason["Visible"].asBoolean
@@ -311,7 +307,6 @@ object FileManager {
                         if (jsonModule.isDisabled && enabled) {
                             jsonModule.enable()
                         }
-                        jsonModule.holdToEnable = moduleJason["HoldEnable"].asBoolean
                         jsonModule.isVisible = visible
                         if (jsonModule.settingList.isNotEmpty()) {
                             trySet(jsonModule, moduleJason)

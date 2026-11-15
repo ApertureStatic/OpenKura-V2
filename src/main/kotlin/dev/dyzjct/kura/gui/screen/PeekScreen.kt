@@ -27,6 +27,7 @@ class PeekScreen(
     private val block: Block
 ) : ShulkerBoxScreen(handler, inventory, title) {
     override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
+        if (!ToolTips.isEnabled) return false
         if (button != GLFW.GLFW_MOUSE_BUTTON_MIDDLE) return false
         val focusedSlot = focusedSlot ?: return false
 

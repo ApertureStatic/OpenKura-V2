@@ -64,6 +64,8 @@ public abstract class MixinHandledScreen<T extends ScreenHandler> extends Screen
 
     @Inject(method = "render", at = @At("TAIL"))
     private void onRender(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        clickableRects.clear();
+        if (!ToolTips.INSTANCE.isEnabled()) return;
         try {
             if (client == null) return;
             if (client.player == null) return;
@@ -78,8 +80,7 @@ public abstract class MixinHandledScreen<T extends ScreenHandler> extends Screen
             int yOffset = 20;
             int stage = 0;
 
-            if (ToolTips.INSTANCE.isEnabled() && ToolTips.INSTANCE.getShulkerRegear().getValue()) {
-                clickableRects.clear();
+            if (ToolTips.INSTANCE.getShulkerRegear().getValue()) {
                 for (int i1 = 0; i1 < client.player.currentScreenHandler.slots.size(); ++i1) {
                     Slot slot = client.player.currentScreenHandler.slots.get(i1);
                     if (slot.getStack().isEmpty()) continue;
@@ -148,6 +149,7 @@ public abstract class MixinHandledScreen<T extends ScreenHandler> extends Screen
 
     @Inject(method = "drawMouseoverTooltip", at = @At("HEAD"), cancellable = true)
     private void onDrawMouseoverTooltip(DrawContext context, int x, int y, CallbackInfo ci) {
+        if (!ToolTips.INSTANCE.isEnabled()) return;
         if (client != null && client.player != null) {
             if (focusedSlot != null && !focusedSlot.getStack().isEmpty() && client.player.playerScreenHandler.getCursorStack().isEmpty()) {
                 if (focusedSlot.getStack().getItem() == Items.FILLED_MAP && ToolTips.INSTANCE.getMaps().getValue())
@@ -233,6 +235,7 @@ public abstract class MixinHandledScreen<T extends ScreenHandler> extends Screen
 
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
     private void mouseClicked(double mouseX, double mouseY, int button, CallbackInfoReturnable<Boolean> cir) {
+        if (!ToolTips.INSTANCE.isEnabled()) return;
         try {
             if (client == null) return;
             if (client.player == null) return;
@@ -264,6 +267,7 @@ public abstract class MixinHandledScreen<T extends ScreenHandler> extends Screen
                     cir.setReturnValue(true);
                 }
             }
+            if (!ToolTips.INSTANCE.getShulkerRegear().getValue()) return;
             for (Render2DEngine.Rectangle rect : clickableRects.keySet()) {
                 if (rect.contains(mouseX, mouseY)) {
                     if (client.interactionManager != null && client.player != null) {

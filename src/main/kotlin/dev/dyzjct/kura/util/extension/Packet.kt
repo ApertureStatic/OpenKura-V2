@@ -65,13 +65,14 @@ fun SafeClientEvent.fastPos(
     hand: Hand = Hand.MAIN_HAND,
     inside: Boolean = false,
     sequence: Int = 0,
-    render: Boolean = true
+    render: Boolean = true,
+    hitVec: Vec3d = pos.toCenterPos()
 ): PlayerInteractBlockC2SPacket {
     if (render) PlaceRender.renderBlocks[pos] = System.currentTimeMillis()
     return PlayerInteractBlockC2SPacket(
         hand,
         BlockHitResult(
-            pos.toCenterPos(),
+            hitVec,
             face ?: if (CombatSystem.strictDirection) getStrictFacing(pos) else Direction.UP,
             pos,
             inside

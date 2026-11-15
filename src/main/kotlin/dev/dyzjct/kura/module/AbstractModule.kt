@@ -44,7 +44,7 @@ abstract class AbstractModule : ListenerOwner() {
 
     private val idRegistry = IDRegistry()
     val id = idRegistry.register()
-    var holdToEnable = false
+    val holdToEnable by bsetting("HoldEnable", false)
     var bind: Int = 0
 
     init {

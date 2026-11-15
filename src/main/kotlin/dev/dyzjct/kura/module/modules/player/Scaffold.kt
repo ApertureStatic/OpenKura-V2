@@ -16,15 +16,14 @@ import dev.dyzjct.kura.module.hud.SpeedHUD.speed
 import dev.dyzjct.kura.module.modules.render.PlaceRender
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine
 import dev.dyzjct.kura.system.render.graphic.Render3DEngine
-import dev.dyzjct.kura.util.time.TickTimer
 import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.extension.fastPos
+import dev.dyzjct.kura.util.extension.sendSequencedPacket
 import dev.dyzjct.kura.util.inventory.HotbarSlot
 import dev.dyzjct.kura.util.player.RotationUtils.getRotationToVec2f
 import net.minecraft.item.BlockItem
 import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket
-import net.minecraft.util.ActionResult
 import net.minecraft.util.Hand
-import net.minecraft.util.hit.BlockHitResult
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Box
 import java.awt.Color
@@ -130,20 +129,18 @@ object Scaffold : Module(name = "Scaffold", category = Category.PLAYER) {
                             val oldSlot = player.inventory.selectedSlot
                             player.inventory.selectedSlot = slot.hotbarSlot
                             fun place() {
-                                if (playerController.interactBlock(
-                                        player, Hand.MAIN_HAND, BlockHitResult(
-                                            currentblock.position.toVec3dCenter(),
-                                            currentblock.facing,
-                                            currentblock.position,
-                                            false
-                                        )
-                                    ) == ActionResult.SUCCESS
-                                ) {
-                                    connection.sendPacket(HandSwingC2SPacket(Hand.MAIN_HAND))
-                                    if (!ignorer) {
-                                        PlaceRender.renderBlocks[currentblock.position.offset(currentblock.facing)] =
-                                            System.currentTimeMillis()
-                                    }
+                                sendSequencedPacket(world) {
+                                    fastPos(
+                                        currentblock.position,
+                                        face = currentblock.facing,
+                                        sequence = it,
+                                        render = false
+                                    )
+                                }
+                                connection.sendPacket(HandSwingC2SPacket(Hand.MAIN_HAND))
+                                if (!ignorer) {
+                                    PlaceRender.renderBlocks[currentblock.position.offset(currentblock.facing)] =
+                                        System.currentTimeMillis()
                                 }
                                 player.inventory.selectedSlot = oldSlot
                             }
@@ -152,16 +149,6 @@ object Scaffold : Module(name = "Scaffold", category = Category.PLAYER) {
                             } else {
                                 place()
                             }
-//                                sendSequencedPacket(world) {
-//                                    PlayerInteractBlockC2SPacket(
-//                                        Hand.MAIN_HAND, BlockHitResult(
-//                                            currentblock.position.toCenterPos(),
-//                                            currentblock.facing,
-//                                            currentblock.position,
-//                                            false
-//                                        ), it
-//                                    )
-//                                }
                         }
                     }
                 }

@@ -424,7 +424,13 @@ object Surround : Module(
 
                 spoofHotbarWithSetting(Items.OBSIDIAN) {
                     sendSequencedPacket(world) {
-                        placeInfo.toPlacePacket(Hand.MAIN_HAND, sequence = it)
+                        fastPos(
+                            placeInfo.pos,
+                            face = placeInfo.side,
+                            sequence = it,
+                            render = false,
+                            hitVec = placeInfo.hitVec
+                        )
                     }
                 }
 

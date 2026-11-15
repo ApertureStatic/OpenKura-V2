@@ -219,7 +219,7 @@ object HolePush : Module(
                         //if (rotate)
                         addRotations(if (!stone) blockPos.toCenterPos() else stonePos.toCenterPos())
                         sendSequencedPacket(world) {
-                            fastPos(if (!stone) blockPos else stonePos)
+                            fastPos(if (!stone) blockPos else stonePos, sequence = it)
                         }
                     }
                 }

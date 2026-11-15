@@ -116,7 +116,6 @@ object ModuleManager : AlwaysListening {
         registerModule(FastWeb)
         registerModule(Blink)
         registerModule(Flight)
-        registerModule(StrictElytraFly)
     }
 
     private fun loadCategoryPlayer() {

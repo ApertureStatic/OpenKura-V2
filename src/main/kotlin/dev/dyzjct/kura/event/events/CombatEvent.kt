@@ -3,7 +3,7 @@ package dev.dyzjct.kura.event.events
 import dev.dyzjct.kura.event.eventbus.Event
 import dev.dyzjct.kura.event.eventbus.EventBus
 import dev.dyzjct.kura.event.eventbus.IEventPosting
-import net.minecraft.entity.LivingEntity
+import net.minecraft.world.entity.LivingEntity
 
 sealed class CombatEvent : Event {
     abstract val entity: LivingEntity?

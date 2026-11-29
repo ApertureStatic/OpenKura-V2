@@ -6,10 +6,10 @@ import dev.dyzjct.kura.util.inventory.HotbarSlot
 import dev.dyzjct.kura.util.inventory.inventoryTaskNow
 import dev.dyzjct.kura.util.inventory.swapWith
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
-import net.minecraft.block.Block
-import net.minecraft.item.Item
-import net.minecraft.item.ItemStack
-import net.minecraft.screen.slot.Slot
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.item.Item
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.inventory.Slot
 import java.util.function.Predicate
 
 fun SafeClientEvent.swapToBlockOrMove(

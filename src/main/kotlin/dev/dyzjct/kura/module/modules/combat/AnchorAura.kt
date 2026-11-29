@@ -1,10 +1,10 @@
 package dev.dyzjct.kura.module.modules.combat
 
+import dev.dyzjct.kura.util.world.placeBlock
 import dev.dyzjct.kura.util.chat.ChatUtil
 import dev.dyzjct.kura.util.combat.TargetInfo
 import dev.dyzjct.kura.util.combat.getPredictedTarget
 import dev.dyzjct.kura.util.entity.EntityUtils.isBurrowBlock
-import dev.dyzjct.kura.util.entity.EntityUtils.spoofSneak
 import dev.dyzjct.kura.util.graphics.ESPRenderer
 import dev.dyzjct.kura.util.math.DamageCalculator.anchorDamage
 import dev.dyzjct.kura.util.math.distanceSqTo
@@ -24,30 +24,26 @@ import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem
 import dev.dyzjct.kura.module.modules.client.CombatSystem.swing
-import dev.dyzjct.kura.module.modules.crystal.AutoCrystal
 import dev.dyzjct.kura.module.modules.crystal.CrystalDamageCalculator.anchorDamageNew
 import dev.dyzjct.kura.module.modules.crystal.CrystalHelper.scaledHealth
 import dev.dyzjct.kura.module.modules.crystal.PlaceInfo
-import dev.dyzjct.kura.util.time.TickTimer
 import dev.dyzjct.kura.util.time.TimerUtils
 import dev.dyzjct.kura.util.animation.Easing
 import dev.dyzjct.kura.util.extension.sq
 import dev.dyzjct.kura.util.world.BlockUtil.getAnchorBlock
 import dev.dyzjct.kura.util.world.BlockUtil.getNeighbor
-import dev.dyzjct.kura.util.extension.fastPos
 import dev.dyzjct.kura.util.extension.sendSequencedPacket
-import net.minecraft.block.Blocks
-import net.minecraft.block.RespawnAnchorBlock
-import net.minecraft.entity.ItemEntity
-import net.minecraft.item.Item
-import net.minecraft.item.Items
-import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket
-import net.minecraft.state.property.Properties
-import net.minecraft.util.Hand
-import net.minecraft.util.hit.BlockHitResult
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Box
-import net.minecraft.util.math.Vec3d
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.RespawnAnchorBlock
+import net.minecraft.world.entity.item.ItemEntity
+import net.minecraft.world.item.Item
+import net.minecraft.world.item.Items
+import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
 import java.awt.Color
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.stream.Collectors
@@ -55,6 +51,11 @@ import java.util.stream.Collectors
 object AnchorAura : Module(
     name = "AnchorAura", description = "Auto using crystals for pvp.", category = Category.COMBAT
 ) {
+    private var targetRange by dsetting("TargetRange", 8.0, 1.0, 12.0)
+    private var placeRange by dsetting("PlaceRange", 5.5, 1.0, 8.0)
+    private var strictDirection by bsetting("StrictDirection", false)
+    internal val targetRangeValue: Double get() = targetRange
+    internal val placeRangeValue: Double get() = placeRange
     private var minDamage by dsetting("MinDamage", 4.0, 0.0, 36.0)
     private var maxSelfDamage by isetting("MaxSelfDamage", 10, 0, 36)
     private var noSuicide by fsetting("NoSuicide", 2f, 0f, 20f)
@@ -62,6 +63,8 @@ object AnchorAura : Module(
     private val anchorDelay by isetting("AnchorDelay", 50, 0, 500)
     private val clickDelay by isetting("ClickDelay", 50, 0, 500)
     private val damageMode by msetting("DamageMode", DamageMode.Thunder)
+    private var predict by bsetting("Predict", true)
+    val predictEnabled: Boolean get() = predict
     private var airPlace by bsetting("AirPlace", false)
     //private val rotate by bsetting("Rotation", false)
     private val fillColor by csetting("FillColor", Color(255, 255, 255, 50))
@@ -71,10 +74,9 @@ object AnchorAura : Module(
     private val debug by bsetting("Debug", false)
 
     private var lastBlockPos: BlockPos? = null
-    private var lastRenderPos: Vec3d? = null
-    private var prevPos: Vec3d? = null
-    private var currentPos: Vec3d? = null
-    private var lastCrystalAuraState = false
+    private var lastRenderPos: Vec3? = null
+    private var prevPos: Vec3? = null
+    private var currentPos: Vec3? = null
     var placeInfo: PlaceInfo? = null
     private val glowTimer = TimerUtils()
     private val anchorTimer = TimerUtils()
@@ -97,17 +99,6 @@ object AnchorAura : Module(
         lastUpdateTime = 0L
         startTime = 0L
         scale = 0.0f
-        if (CombatSystem.autoToggle && AutoCrystal.isEnabled && !CombatSystem.smartAura) {
-            if (CombatSystem.mainToggle != CombatSystem.MainToggle.Anchor) lastCrystalAuraState = true
-            AutoCrystal.disable()
-        }
-    }
-
-    override fun onDisable() {
-        if (lastCrystalAuraState) {
-            lastCrystalAuraState = false
-            AutoCrystal.enable()
-        }
     }
 
     private fun update(placeInfo: PlaceInfo?) {
@@ -160,9 +151,9 @@ object AnchorAura : Module(
         }
     }
 
-    private fun toRenderBox(vec3d: Vec3d, scale: Float): Box {
+    private fun toRenderBox(vec3d: Vec3, scale: Float): AABB {
         val halfSize = 0.5 * scale
-        return Box(
+        return AABB(
             vec3d.x - halfSize,
             vec3d.y - halfSize,
             vec3d.z - halfSize,
@@ -193,7 +184,7 @@ object AnchorAura : Module(
                                 lastUpdateTime, movingLength
                             )
                         )
-                        val motionRenderPos = prevPos.add(currentPos.subtract(prevPos).multiply(multiplier.toDouble()))
+                        val motionRenderPos = prevPos.add(currentPos.subtract(prevPos).scale(multiplier.toDouble()))
 
                         val box = toRenderBox(motionRenderPos, scale)
                         val renderer = ESPRenderer()
@@ -215,15 +206,15 @@ object AnchorAura : Module(
         val positions = CopyOnWriteArrayList<BlockPos>()
         positions.addAll(
             SphereCalculatorManager.sphereList.stream()
-                .filter { world.isInBuildLimit(it.up()) && world.worldBorder.contains(it.up()) }
-                .filter { player.distanceSqToCenter(it.up()) <= CombatSystem.placeRange.sq }
-                .filter { world.isAir(it.up()) || world.getBlockState(it.up()).block is RespawnAnchorBlock }.filter {
+                .filter { world.isInWorldBounds(it.above()) && world.worldBorder.isWithinBounds(it.above()) }
+                .filter { player.distanceSqToCenter(it.above()) <= placeRange.sq }
+                .filter { world.isEmptyBlock(it.above()) || world.getBlockState(it.above()).block is RespawnAnchorBlock }.filter {
                     if (airPlace) {
                         true
                     } else {
-                        getNeighbor(it.up()) != null
+                        getNeighbor(it.above()) != null
                     }
-                }.sorted(Comparator.comparingInt { interactPriority(it.up()) }).collect(Collectors.toList())
+                }.sorted(Comparator.comparingInt { interactPriority(it.above()) }).collect(Collectors.toList())
         )
         return positions
     }
@@ -245,20 +236,20 @@ object AnchorAura : Module(
 
         if (rawPosList.isEmpty()) return null
         outerList@ for (pos in rawPosList) {
-            val blockPos = pos.toCenterPos().add(0.0, 0.5, 0.0).toBlockPos()
-            val placeBox = Box(blockPos)
-            if (!world.entities.none {
+            val blockPos = pos.toVec3dCenter().add(0.0, 0.5, 0.0).toBlockPos()
+            val placeBox = AABB(blockPos)
+            if (!world.entitiesForRendering().none {
                     it !is ItemEntity; it.isAlive; it.boundingBox.intersects(
                     placeBox
                 )
-                } && world.isAir(pos)) continue
+                } && world.isEmptyBlock(pos)) continue
             val selfDamage = when (damageMode) {
                 DamageMode.Thunder -> {
                     anchorDamageNew(blockPos, player).toDouble()
                 }
 
                 else -> {
-                    anchorDamage(player, player.pos, player.boundingBox, blockPos)
+                    anchorDamage(player, player.position(), player.boundingBox, blockPos)
                 }
             }
 
@@ -270,7 +261,7 @@ object AnchorAura : Module(
                 if (placeBox.intersects(targetPos, currentPos.toVec3dCenter())) continue
                 val targetDamage = when (damageMode) {
                     DamageMode.Thunder -> {
-                        anchorDamageNew(blockPos, target).toDouble()
+                        anchorDamageNew(blockPos, target, targetPos, targetBox).toDouble()
                     }
 
                     else -> {
@@ -278,29 +269,29 @@ object AnchorAura : Module(
                     }
                 }
                 val minDamage = minDamage
-                val headPos = target.blockPos.up(2)
-                if (!isBurrowBlock(target.blockPos, target)) {
-                    if (world.entities.none {
+                val headPos = target.blockPosition().above(2)
+                if (!isBurrowBlock(target.blockPosition(), target)) {
+                    if (world.entitiesForRendering().none {
                             it !is ItemEntity; it.isAlive; it.boundingBox.intersects(
-                            Box(headPos)
+                            AABB(headPos)
                         )
-                        } && (world.isAir(
+                        } && (world.isEmptyBlock(
                             headPos
                         ) || world.getBlockState(
                             headPos
-                        ).block is RespawnAnchorBlock) && if (airPlace) true else (if (!CombatSystem.strictDirection) getNeighbor(
+                        ).block is RespawnAnchorBlock) && if (airPlace) true else (if (!strictDirection) getNeighbor(
                             headPos
                         ) != null else getAnchorBlock(headPos, true) != null) && player.distanceSqToCenter(
                             headPos
-                        ) <= CombatSystem.placeRange.sq && (world.isAir(target.blockPos.up()) || world.getBlockState(
-                            target.blockPos.up()
+                        ) <= placeRange.sq && (world.isEmptyBlock(target.blockPosition().above()) || world.getBlockState(
+                            target.blockPosition().above()
                         ).block == Blocks.COBWEB)) {
                         normal.update(
                             target, headPos, selfDamage, targetDamage
                         )
                         anchorDamage = 255.0
                     } else {
-                        if (targetDamage >= minDamage && (if (!CombatSystem.strictDirection) getNeighbor(
+                        if (targetDamage >= minDamage && (if (!strictDirection) getNeighbor(
                                 blockPos
                             ) != null else getAnchorBlock(blockPos, true) != null || airPlace)
                         ) {
@@ -316,30 +307,15 @@ object AnchorAura : Module(
             }
         }
         placeInfo = normal.takeValid()
-        placeInfo?.calcPlacement(this)
+        placeInfo?.calcPlacement(this, strictDirection)
         return placeInfo
     }
 
     private fun SafeClientEvent.globalPlace(placeInfo: PlaceInfo, explode: Boolean) {
         if (explode) {
-            if (anchorTimer.tickAndReset(anchorDelay) && world.isAir(placeInfo.blockPos)) {
+            if (anchorTimer.tickAndReset(anchorDelay) && world.isEmptyBlock(placeInfo.blockPos)) {
 
-                //if (rotate)
-                addRotations(vec3d = placeInfo.hitVec)
-                player.spoofSneak {
-                    spoofHotbarWithSetting(Items.RESPAWN_ANCHOR) {
-                        sendSequencedPacket(world) {
-                            fastPos(
-                                placeInfo.blockPos,
-                                face = placeInfo.side,
-                                sequence = it,
-                                render = false
-                            )
-                        }
-                    }
-                }
-
-                swing()
+                placeBlock(placeInfo.blockPos, Items.RESPAWN_ANCHOR, airPlace = true, range = placeRange, strictDirection = strictDirection)
 
             }
         } else {
@@ -347,10 +323,10 @@ object AnchorAura : Module(
                 //if (rotate)
                 addRotations(vec3d = placeInfo.hitVec)
                 sendSequencedPacket(world) {
-                    PlayerInteractBlockC2SPacket(
-                        Hand.MAIN_HAND, BlockHitResult(
-                            placeInfo.blockPos.toCenterPos(),
-                            getAnchorBlock(placeInfo.blockPos, CombatSystem.strictDirection)?.clickFace
+                    ServerboundUseItemOnPacket(
+                        InteractionHand.MAIN_HAND, BlockHitResult(
+                            placeInfo.blockPos.toVec3dCenter(),
+                            getAnchorBlock(placeInfo.blockPos, strictDirection)?.clickFace
                                 ?: placeInfo.side,
                             placeInfo.blockPos,
                             true
@@ -366,17 +342,17 @@ object AnchorAura : Module(
         placeInfo: PlaceInfo, item: Item, ignore: Boolean = false
     ) {
         val currentBlockState = world.getBlockState(placeInfo.blockPos)
-        if ((currentBlockState.block == Blocks.RESPAWN_ANCHOR && currentBlockState.get(Properties.CHARGES) < 1) || ignore) {
+        if ((currentBlockState.block == Blocks.RESPAWN_ANCHOR && currentBlockState.getValue(RespawnAnchorBlock.CHARGE) < 1) || ignore) {
             if (glowTimer.tickAndReset(glowDelay)) {
 
                 //if (rotate)
                 addRotations(vec3d = placeInfo.hitVec)
                 spoofHotbarWithSetting(item) {
                     sendSequencedPacket(world) {
-                        PlayerInteractBlockC2SPacket(
-                            Hand.MAIN_HAND, BlockHitResult(
-                                placeInfo.blockPos.toCenterPos(),
-                                getAnchorBlock(placeInfo.blockPos, CombatSystem.strictDirection)?.clickFace
+                        ServerboundUseItemOnPacket(
+                            InteractionHand.MAIN_HAND, BlockHitResult(
+                                placeInfo.blockPos.toVec3dCenter(),
+                                getAnchorBlock(placeInfo.blockPos, strictDirection)?.clickFace
                                     ?: placeInfo.side,
                                 placeInfo.blockPos,
                                 true
@@ -387,7 +363,7 @@ object AnchorAura : Module(
                         "[ANCHOR -> glowSide = ${
                             getAnchorBlock(
                                 placeInfo.blockPos,
-                                CombatSystem.strictDirection
+                                strictDirection
                             )?.clickFace ?: placeInfo.side
                         }"
                     )
@@ -399,17 +375,18 @@ object AnchorAura : Module(
 
     private val SafeClientEvent.targetList: Sequence<TargetInfo>
         get() {
-            val rangeSq = CombatSystem.targetRange.sq
+            val rangeSq = targetRange.sq
             val list = CopyOnWriteArrayList<TargetInfo>()
             val eyePos = CrystalManager.eyePosition
 
             for (target in EntityManager.players) {
-                if (target == player) continue
-                if (!target.isAlive) continue
+                if (target === player) continue
+                if (target.level() !== world) continue
+                if (!target.isAlive || target.isRemoved || target.isSpectator) continue
                 if (target.distanceSqTo(eyePos) > rangeSq) continue
-                if (FriendManager.isFriend(target.name.string)) continue
+                if (FriendManager.isTeammate(target)) continue
 
-                list.add(getPredictedTarget(target, CombatSystem.predictTicks))
+                list.add(getPredictedTarget(target, if (predict) CombatSystem.predictTicks else 0))
             }
 
             return list.asSequence().filter { it.entity.isAlive }

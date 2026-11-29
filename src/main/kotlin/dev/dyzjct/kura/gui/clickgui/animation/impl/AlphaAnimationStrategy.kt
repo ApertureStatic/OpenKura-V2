@@ -3,7 +3,8 @@ package dev.dyzjct.kura.gui.clickgui.animation.impl
 import dev.dyzjct.kura.gui.clickgui.animation.AnimationStrategy
 import dev.dyzjct.kura.gui.clickgui.component.Component
 import dev.dyzjct.kura.gui.clickgui.render.DrawDelegate
-import net.minecraft.client.gui.DrawContext
+import dev.dyzjct.kura.system.render.m3.M3Shapes
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 class AlphaAnimationStrategy(
     private val alphaAnimationDrawDelegate: dev.dyzjct.kura.gui.clickgui.AlphaAnimationDrawDelegate
@@ -26,8 +27,14 @@ class AlphaAnimationStrategy(
         reset()
     }
 
-    override fun onRender(drawContext: DrawContext, mouseX: Float, mouseY: Float, component: Component) {
-        component.renderDelegate(drawContext, mouseX, mouseY)
+    override fun onRender(drawContext: GuiGraphicsExtractor, mouseX: Float, mouseY: Float, component: Component) {
+        val prevAlpha = M3Shapes.globalAlpha
+        M3Shapes.globalAlpha = prevAlpha * alphaAnimationDrawDelegate.currentAlphaFactor
+        try {
+            component.renderDelegate(drawContext, mouseX, mouseY)
+        } finally {
+            M3Shapes.globalAlpha = prevAlpha
+        }
     }
 
     override fun reset() {

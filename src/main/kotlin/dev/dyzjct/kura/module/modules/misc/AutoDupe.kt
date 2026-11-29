@@ -1,26 +1,23 @@
 package dev.dyzjct.kura.module.modules.misc
 
+import dev.dyzjct.kura.util.world.placeBlock
 import dev.dyzjct.kura.util.chat.ChatUtil
 import dev.dyzjct.kura.util.concurrent.runSafe
 import dev.dyzjct.kura.util.entity.EntityUtils.boxCheck
 import dev.dyzjct.kura.util.math.toBox
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.manager.HotbarManager.spoofHotbarWithSetting
-import dev.dyzjct.kura.manager.RotationManager.addRotations
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.module.modules.client.CombatSystem.swing
 import dev.dyzjct.kura.module.modules.player.PacketMine
-import dev.dyzjct.kura.util.time.TickTimer
 import dev.dyzjct.kura.util.time.TimerUtils
 import dev.dyzjct.kura.util.world.BlockUtil.checkNearBlocksExtended
 import dev.dyzjct.kura.util.world.BlockUtil.getNeighbor
 import dev.dyzjct.kura.util.world.isFullBox
-import dev.dyzjct.kura.util.extension.fastPos
-import net.minecraft.item.Item
-import net.minecraft.item.Items
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Direction
+import net.minecraft.world.item.Item
+import net.minecraft.world.item.Items
+import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 
 
 object AutoDupe : Module(
@@ -41,15 +38,13 @@ object AutoDupe : Module(
             if (PacketMine.isDisabled || PacketMine.blockData == null) return@onMotion
             PacketMine.blockData?.blockPos?.let { dupePos ->
                 if (isDupePos(dupePos)) {
-                    if (world.isAir(dupePos)) {
+                    if (world.isEmptyBlock(dupePos)) {
                         if (placeTimer.tickAndReset(delay)) {
                             for (i in 0..9) {
-                                val stack = player.inventory.getStack(i)
+                                val stack = player.inventory.getItem(i)
                                 if (stack.item in SHULKER_BOXES) {
                                     player.inventory.selectedSlot = i
-                                    if (rotate) addRotations(dupePos.toCenterPos())
-                                    connection.sendPacket(fastPos(dupePos, render = true))
-                                    swing()
+                                    placeBlock(dupePos, airPlace = airPlace, rotate = rotate)
                                     break
                                 }
                             }
@@ -58,17 +53,13 @@ object AutoDupe : Module(
                 } else {
                     if (spoofHotbarWithSetting(Items.OBSIDIAN, isCheck = true) {}) {
                         for (facing in Direction.entries) {
-                            if (!boxCheck(dupePos.offset(facing).toBox()) || !world.isAir(dupePos.offset(facing))) {
+                            if (!boxCheck(dupePos.offset(facing).toBox()) || !world.isEmptyBlock(dupePos.offset(facing))) {
                                 if (debug) ChatUtil.sendMessage("Checked.")
                                 continue
                             }
                             fun doPlace(pos: BlockPos) {
                                 if (debug) ChatUtil.sendMessage("PlacePos:$pos.")
-                                if (rotate) addRotations(pos.toCenterPos())
-                                spoofHotbarWithSetting(Items.OBSIDIAN) {
-                                    connection.sendPacket(fastPos(pos, render = true))
-                                }
-                                swing()
+                                if (!placeBlock(pos, Items.OBSIDIAN, airPlace = airPlace, rotate = rotate)) return
                                 if (debug) ChatUtil.sendMessage("Placing Helper.")
                             }
                             if (placeTimer.tickAndReset(delay)) {
@@ -88,10 +79,10 @@ object AutoDupe : Module(
     }
 
     private fun SafeClientEvent.isDupePos(pos: BlockPos): Boolean {
-        if (world.isAir(pos.down()) || !world.getBlockState(pos.down()).isFullBox) return false
+        if (world.isEmptyBlock(pos.below()) || !world.getBlockState(pos.below()).isFullBox) return false
         var stage = 0
         for (facing in Direction.entries) {
-            if (!world.isAir(pos.offset(facing)) && world.getBlockState(pos.offset(facing)).isFullBox) stage++
+            if (!world.isEmptyBlock(pos.offset(facing)) && world.getBlockState(pos.offset(facing)).isFullBox) stage++
         }
         return stage >= 5
     }
@@ -113,8 +104,8 @@ object AutoDupe : Module(
         } else {
             var isNotGoodPos = true
             for (facing in Direction.entries) {
-                if (player.blockPos.offset(facing) == PacketMine.blockData!!.blockPos ||
-                    player.blockPos.offset(facing).up() == PacketMine.blockData!!.blockPos
+                if (player.blockPosition().offset(facing) == PacketMine.blockData!!.blockPos ||
+                    player.blockPosition().offset(facing).above() == PacketMine.blockData!!.blockPos
                 ) isNotGoodPos = false
             }
             if (isNotGoodPos) toggle()

@@ -32,56 +32,6 @@ object Colors :
     }
 
     fun getColor(count: Int): Color {
-        return when (colorMode.value) {
-            ColorMode.Sky -> {
-                Render2DEngine.skyRainbow(colorSpeed.value, count)
-            }
-
-            ColorMode.LightRainbow -> {
-                Render2DEngine.rainbow(
-                    colorSpeed.value,
-                    count,
-                    rainbowSaturation.value,
-                    rainbowBrightness.value,
-                    1f
-                )
-            }
-
-            ColorMode.Rainbow -> {
-                Render2DEngine.rainbow(
-                    colorSpeed.value,
-                    count,
-                    rainbowSaturation.value,
-                    rainbowBrightness.value,
-                    1f
-                )
-            }
-
-            ColorMode.Fade -> {
-                Render2DEngine.fade(colorSpeed.value, count, color.value, 1f)
-            }
-
-            ColorMode.DoubleColor -> {
-                Render2DEngine.interpolateColorsBackAndForth(
-                    colorSpeed.value, count,
-                    color.value, Color(-0x1), true
-                )
-            }
-
-            ColorMode.Analogous -> {
-                val analogous = Render2DEngine.getAnalogousColor(color2.value)
-                Render2DEngine.interpolateColorsBackAndForth(
-                    colorSpeed.value,
-                    count,
-                    color.value,
-                    analogous,
-                    true
-                )
-            }
-
-            else -> {
-                color.value
-            }
-        }
+        return UiSetting.getAccentColor(count)
     }
 }

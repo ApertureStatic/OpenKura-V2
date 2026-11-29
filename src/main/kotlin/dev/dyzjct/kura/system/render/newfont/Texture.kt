@@ -1,12 +1,12 @@
 package dev.dyzjct.kura.system.render.newfont
 
-import net.minecraft.util.Identifier
+import net.minecraft.resources.Identifier
 import java.util.*
 
 typealias Texture = Identifier
 
 fun Texture(path: String): Identifier {
-    return Identifier.of("base", validateTexturePath(path))
+    return Identifier.fromNamespaceAndPath("base", validateTexturePath(path))
 }
 
 fun Texture(i: Identifier): Identifier {
@@ -16,7 +16,7 @@ fun Texture(i: Identifier): Identifier {
 fun validateTexturePath(path: String): String {
     val ret = StringBuilder()
     for (c in path.lowercase(Locale.ROOT).toCharArray()) {
-        if (Identifier.isPathCharacterValid(c)) {
+        if (Identifier.validPathChar(c)) {
             ret.append(c)
         }
     }

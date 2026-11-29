@@ -1,7 +1,7 @@
 package dev.dyzjct.kura.manager
 
 import dev.dyzjct.kura.util.interfaces.Wrapper
-import net.minecraft.entity.Entity
+import net.minecraft.world.entity.Entity
 
 object FriendManager {
     var friends = ArrayList<Friend>()
@@ -47,6 +47,19 @@ object FriendManager {
 
     fun isFriend(entity: Entity): Boolean {
         return isFriend(entity.name.string)
+    }
+
+    /**
+     * True for the local player, configured friends, and scoreboard allies.
+     * This is the single check combat target selection must use so prediction and
+     * aura modules never treat ourselves or a teammate as an enemy.
+     */
+    fun isTeammate(entity: Entity): Boolean {
+        val self = Wrapper.player ?: return isFriend(entity)
+        // Some client paths hand out a second Entity instance for the same player
+        // (respawn / fake player / re-tracked entity). Identity alone is not enough.
+        return entity === self || entity.id == self.id || entity.uuid == self.uuid ||
+            isFriend(entity) || self.isAlliedTo(entity) || entity.isAlliedTo(self)
     }
 
     val friendStringList: List<String>

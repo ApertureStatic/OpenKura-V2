@@ -1,6 +1,6 @@
 package dev.dyzjct.kura.util.inventory
 
-import com.google.common.collect.Lists
+import dev.dyzjct.kura.util.world.isOf
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.mixins.IClientPlayerInteractionManager
 import dev.dyzjct.kura.util.concurrent.onMainThreadSafe
@@ -11,20 +11,17 @@ import dev.dyzjct.kura.util.inventory.slot.getSlots
 import dev.dyzjct.kura.util.inventory.slot.hotbarSlots
 import dev.dyzjct.kura.util.inventory.slot.swapToSlot
 import dev.dyzjct.kura.util.player.updateController
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
-import net.minecraft.block.Block
-import net.minecraft.block.BlockState
-import net.minecraft.enchantment.Enchantments
-import net.minecraft.entity.effect.StatusEffect
-import net.minecraft.entity.effect.StatusEffectInstance
-import dev.dyzjct.kura.util.extension.packetClick
-import net.minecraft.component.DataComponentTypes
-import net.minecraft.item.*
-import net.minecraft.network.packet.c2s.play.ClickSlotC2SPacket
-import net.minecraft.screen.ScreenHandler
-import net.minecraft.screen.slot.Slot
-import net.minecraft.screen.slot.SlotActionType
-import net.minecraft.util.math.BlockPos
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.item.enchantment.Enchantments
+import net.minecraft.world.effect.MobEffect
+import net.minecraft.world.effect.MobEffectInstance
+import net.minecraft.core.component.DataComponents
+import net.minecraft.world.item.*
+import net.minecraft.world.inventory.AbstractContainerMenu
+import net.minecraft.world.inventory.Slot
+import net.minecraft.world.inventory.ContainerInput
+import net.minecraft.core.BlockPos
 import java.util.function.Predicate
 
 object InvUtils {
@@ -34,32 +31,32 @@ object InvUtils {
     fun SafeClientEvent.removeHoldingItem() {
         if (player.inventory.isEmpty) return
 
-        val slot = player.playerScreenHandler.getSlots(9..45).firstItem(Items.AIR)?.id
-            ?: player.craftingSlots.firstItem(Items.AIR)?.id
+        val slot = player.inventoryMenu.getSlots(9..45).firstItem(Items.AIR)?.index
+            ?: player.craftingSlots.firstItem(Items.AIR)?.index
             ?: -999
 
-        clickSlot(0, slot, 0, SlotActionType.PICKUP)
+        clickSlot(0, slot, 0, ContainerInput.PICKUP)
     }
 
     // Predicates
     fun SafeClientEvent.testInMainHand(predicate: Predicate<ItemStack>): Boolean {
-        return predicate.test(player.mainHandStack)
+        return predicate.test(player.mainHandItem)
     }
 
     fun SafeClientEvent.testInMainHand(vararg items: Item?): Boolean {
         return testInMainHand { itemStack: ItemStack ->
-            for (item in items) if (itemStack.isOf(item)) return@testInMainHand true
+            for (item in items) if (item != null && itemStack.`is`(item)) return@testInMainHand true
             false
         }
     }
 
     fun SafeClientEvent.testInOffHand(predicate: Predicate<ItemStack>): Boolean {
-        return predicate.test(player.offHandStack)
+        return predicate.test(player.offhandItem)
     }
 
     fun SafeClientEvent.testInOffHand(vararg items: Item?): Boolean {
         return testInOffHand { itemStack: ItemStack ->
-            for (item in items) if (itemStack.isOf(item)) return@testInOffHand true
+            for (item in items) if (item != null && itemStack.`is`(item)) return@testInOffHand true
             false
         }
     }
@@ -74,8 +71,8 @@ object InvUtils {
 
     fun SafeClientEvent.testInHotbar(predicate: Predicate<ItemStack>): Boolean {
         if (testInHands(predicate)) return true
-        for (i in SlotUtils.HOTBAR_START until SlotUtils.HOTBAR_END) {
-            val stack: ItemStack = player.inventory.getStack(i)
+        for (i in SlotUtils.HOTBAR_START..SlotUtils.HOTBAR_END) {
+            val stack: ItemStack = player.inventory.getItem(i)
             if (predicate.test(stack)) return true
         }
         return false
@@ -83,7 +80,7 @@ object InvUtils {
 
     fun SafeClientEvent.testInHotbar(vararg items: Item?): Boolean {
         return testInHotbar { itemStack: ItemStack ->
-            for (item in items) if (itemStack.isOf(item)) return@testInHotbar true
+            for (item in items) if (item != null && itemStack.`is`(item)) return@testInHotbar true
             false
         }
     }
@@ -104,10 +101,10 @@ object InvUtils {
 
     fun SafeClientEvent.findInHotbar(isGood: Predicate<ItemStack>): FindItemResult {
         if (testInOffHand(isGood)) {
-            return FindItemResult(SlotUtils.OFFHAND, player.offHandStack.count)
+            return FindItemResult(SlotUtils.OFFHAND, player.offhandItem.count)
         }
         return if (testInMainHand(isGood)) {
-            FindItemResult(player.inventory.selectedSlot, player.mainHandStack.count)
+            FindItemResult(player.inventory.selectedSlot, player.mainHandItem.count)
         } else find(isGood, 0, 8)
     }
 
@@ -121,7 +118,7 @@ object InvUtils {
     }
 
     fun SafeClientEvent.find(isGood: Predicate<ItemStack>): FindItemResult {
-        return if (player == null) FindItemResult(0, 0) else find(isGood, 0, player.inventory.size())
+        return find(isGood, 0, player.inventory.nonEquipmentItems.lastIndex)
     }
 
     fun SafeClientEvent.find(isGood: Predicate<ItemStack>, start: Int, end: Int): FindItemResult {
@@ -129,7 +126,7 @@ object InvUtils {
         var slot = -1
         var count = 0
         for (i in start..end) {
-            val stack: ItemStack = player.inventory.getStack(i)
+            val stack: ItemStack = player.inventory.getItem(i)
             if (isGood.test(stack)) {
                 if (slot == -1) slot = i
                 count += stack.count
@@ -139,12 +136,13 @@ object InvUtils {
     }
 
     fun SafeClientEvent.findFastestTool(state: BlockState?): FindItemResult {
+        if (state == null) return FindItemResult(-1, 0)
         var bestScore = 1f
         var slot = -1
         for (i in 0..8) {
-            val stack: ItemStack = player.inventory.getStack(i)
-            if (!stack.isSuitableFor(state)) continue
-            val score = stack.getMiningSpeedMultiplier(state)
+            val stack: ItemStack = player.inventory.getItem(i)
+            if (!stack.isCorrectToolForDrops(state)) continue
+            val score = stack.getDestroySpeed(state)
             if (score > bestScore) {
                 bestScore = score
                 slot = i
@@ -159,8 +157,7 @@ object InvUtils {
         if (slot < 0 || slot > 8) return false
         if (swapBack && previousSlot == -1) previousSlot =
             player.inventory.selectedSlot else if (!swapBack) previousSlot = -1
-        player.inventory.selectedSlot = slot
-        (playerController as IClientPlayerInteractionManager).syncSelected()
+        dev.dyzjct.kura.manager.HotbarManager.run { doSwap(slot) }
         return true
     }
 
@@ -172,34 +169,34 @@ object InvUtils {
     }
 
     fun move(): Action {
-        ACTION.type = SlotActionType.PICKUP
+        ACTION.type = ContainerInput.PICKUP
         ACTION.two = true
         return ACTION
     }
 
     fun click(): Action {
-        ACTION.type = SlotActionType.PICKUP
+        ACTION.type = ContainerInput.PICKUP
         return ACTION
     }
 
     fun quickMove(): Action {
-        ACTION.type = SlotActionType.QUICK_MOVE
+        ACTION.type = ContainerInput.QUICK_MOVE
         return ACTION
     }
 
     fun drop(): Action {
-        ACTION.type = SlotActionType.THROW
+        ACTION.type = ContainerInput.THROW
         ACTION.data = 1
         return ACTION
     }
 
     fun dropHand() {
         runSafe {
-            if (!player.currentScreenHandler.cursorStack.isEmpty) playerController.clickSlot(
-                player.currentScreenHandler.syncId,
-                ScreenHandler.EMPTY_SPACE_SLOT_INDEX,
+            if (!player.containerMenu.carried.isEmpty) playerController.handleContainerInput(
+                player.containerMenu.containerId,
+                AbstractContainerMenu.SLOT_CLICKED_OUTSIDE,
                 0,
-                SlotActionType.PICKUP,
+                ContainerInput.PICKUP,
                 player
             )
         }
@@ -217,12 +214,12 @@ object InvUtils {
         var bestSlot: HotbarSlot? = null
 
         for (slot in player.hotbarSlots) {
-            val stack = slot.stack
+            val stack = slot.item
 
             if (stack.isEmpty || !stack.item.isTool) {
                 continue
             } else {
-                var speed = stack.getMiningSpeedMultiplier(blockState)
+                var speed = stack.getDestroySpeed(blockState)
 
                 if (speed <= 1.0f) {
                     continue
@@ -243,54 +240,29 @@ object InvUtils {
         return bestSlot
     }
 
-    fun SafeClientEvent.clickSlot(windowID: Int, slot: Slot, mouseButton: Int, type: SlotActionType): Int {
-        return clickSlot(windowID, slot.id, mouseButton, type)
+    fun SafeClientEvent.clickSlot(windowID: Int, slot: Slot, mouseButton: Int, type: ContainerInput): Int {
+        return clickSlot(windowID, slot.index, mouseButton, type)
     }
 
-    fun SafeClientEvent.clickSlot(windowID: Int, slot: Int, mouseButton: Int, type: SlotActionType): Int {
-        val container = player.currentScreenHandler
-        val transactionID = container.nextRevision()
-
-        val defaultedList = container.slots
-        val i = defaultedList.size
-        val list = Lists.newArrayListWithCapacity<ItemStack>(i)
-        for (slot0 in defaultedList) {
-            list.add(slot0.stack.copy())
-        }
-        val int2ObjectMap = Int2ObjectOpenHashMap<ItemStack>()
-        for (j in 0 until i) {
-            var itemStack2: ItemStack
-            val itemStack0 = list[j] as ItemStack
-            if (ItemStack.areEqual(itemStack0, defaultedList[j].stack.also { itemStack2 = it })) continue
-            int2ObjectMap.put(j, itemStack2.copy())
-        }
-        connection.sendPacket(
-            ClickSlotC2SPacket(
-                windowID,
-                transactionID,
-                slot,
-                mouseButton,
-                type,
-                container.cursorStack.copy(),
-                int2ObjectMap
-            )
-        )
-        onMainThreadSafe { playerController.updateController() }
-
-        return transactionID
+    fun SafeClientEvent.clickSlot(windowID: Int, slot: Int, mouseButton: Int, type: ContainerInput): Int {
+        val menu = player.containerMenu
+        if (menu.containerId != windowID) return -1
+        val stateId = menu.stateId
+        playerController.handleContainerInput(windowID, slot, mouseButton, type, player)
+        return stateId
     }
 
-    fun SafeClientEvent.getContainerForID(windowID: Int): ScreenHandler? =
-        if (windowID == 0) player.playerScreenHandler
-        else player.currentScreenHandler
+    fun SafeClientEvent.getContainerForID(windowID: Int): AbstractContainerMenu? =
+        if (windowID == 0) player.inventoryMenu
+        else player.containerMenu
 
     // ItemUtil helpers
     fun areSame(block1: Block, block2: Block): Boolean {
-        return Block.getRawIdFromState(block1.defaultState) == Block.getRawIdFromState(block2.defaultState)
+        return block1 === block2
     }
 
     fun areSame(item1: Item?, item2: Item?): Boolean {
-        return Item.getRawId(item1) == Item.getRawId(item2)
+        return item1 === item2
     }
 
     fun areSame(block: Block, item: Item?): Boolean {
@@ -306,15 +278,15 @@ object InvUtils {
     }
 
     // Additional search helpers (from InventoryUtil.kt)
-    fun SafeClientEvent.findPotInventorySlot(potion: StatusEffect): Int? {
+    fun SafeClientEvent.findPotInventorySlot(potion: MobEffect): Int? {
         for (i in 0..44) {
-            val stack: ItemStack = player.inventory.getStack(i)
+            val stack: ItemStack = player.inventory.getItem(i)
             if (stack == ItemStack.EMPTY || stack.item !is SplashPotionItem) {
                 continue
             }
-            val contents = stack.get(DataComponentTypes.POTION_CONTENTS) ?: continue
-            for (potionEffect in contents.effects) {
-                if (potionEffect.effectType.value() === potion) {
+            val contents = stack.get(DataComponents.POTION_CONTENTS) ?: continue
+            for (potionEffect in contents.allEffects) {
+                if (potionEffect.effect.value() === potion) {
                     return i
                 }
             }
@@ -333,7 +305,7 @@ object InvUtils {
 
     fun SafeClientEvent.findItemInInventory(item: Item): Int? {
         for (i in 0..44) {
-            val stack = player.inventory.getStack(i)
+            val stack = player.inventory.getItem(i)
             if (item == stack.item) {
                 return i
             }
@@ -344,11 +316,11 @@ object InvUtils {
     fun SafeClientEvent.getWeaponSlot(): ItemStack? {
         var bestItem: ItemStack? = null
         for (i in 0..44) {
-            if (player.inventory.getStack(i).item is SwordItem || player.inventory.getStack(i).item is ToolItem) {
+            if (player.inventory.getItem(i).item.isTool) {
                 bestItem?.let {
-                    if (player.inventory.getStack(i).attackDamage > it.damage) bestItem = player.inventory.getStack(i)
+                    if (player.inventory.getItem(i).attackDamage > it.damageValue) bestItem = player.inventory.getItem(i)
                 } ?: run {
-                    bestItem = player.inventory.getStack(i)
+                    bestItem = player.inventory.getItem(i)
                 }
             }
         }
@@ -357,7 +329,7 @@ object InvUtils {
 
     fun SafeClientEvent.findItemInventorySlot(item: Item): Int {
         for (i in 0..44) {
-            val stack = player.inventory.getStack(i)
+            val stack = player.inventory.getItem(i)
             if (stack.item === item) return if (i < 9) i + 36 else i
         }
         return -1
@@ -370,7 +342,7 @@ object InvUtils {
         var currentSlot = current
         val fullInventorySlots: MutableMap<Int, ItemStack> = HashMap()
         while (currentSlot <= 44) {
-            fullInventorySlots[currentSlot] = player.inventory.getStack(currentSlot)
+            fullInventorySlots[currentSlot] = player.inventory.getItem(currentSlot)
             currentSlot++
         }
         return fullInventorySlots
@@ -379,9 +351,9 @@ object InvUtils {
     fun SafeClientEvent.findBestSlot(pos: BlockPos): Int {
         var slot = -1
         for (i in 0 until 9) {
-            if (slot == -1 || player.inventory.getStack(i)
-                    .getMiningSpeedMultiplier(world.getBlockState(pos)) > player.inventory.getStack(slot)
-                    .getMiningSpeedMultiplier(world.getBlockState(pos))
+            if (slot == -1 || player.inventory.getItem(i)
+                    .getDestroySpeed(world.getBlockState(pos)) > player.inventory.getItem(slot)
+                    .getDestroySpeed(world.getBlockState(pos))
             ) {
                 slot = i
             }
@@ -392,20 +364,20 @@ object InvUtils {
     fun SafeClientEvent.findBestItem(pos: BlockPos, inventory: Boolean): Item? {
         var slot = -1
         var item: Item? = null
-        for (i in 0 until if (inventory) 46 else 9) {
-            if (slot == -1 || player.inventory.getStack(i)
-                    .getMiningSpeedMultiplier(world.getBlockState(pos)) > player.inventory.getStack(slot)
-                    .getMiningSpeedMultiplier(world.getBlockState(pos))
+        for (i in 0 until if (inventory) 36 else 9) {
+            if (slot == -1 || player.inventory.getItem(i)
+                    .getDestroySpeed(world.getBlockState(pos)) > player.inventory.getItem(slot)
+                    .getDestroySpeed(world.getBlockState(pos))
             ) {
                 slot = i
-                item = player.inventory.getStack(i).item
+                item = player.inventory.getItem(i).item
             }
         }
         return item
     }
 
     class Action {
-        var type: SlotActionType? = null
+        var type: ContainerInput? = null
         var two = false
         var from = -1
         var to = -1
@@ -450,7 +422,7 @@ object InvUtils {
 
         private fun run() {
             runSafe {
-                val hadEmptyCursor: Boolean = player.currentScreenHandler.cursorStack.isEmpty
+                val hadEmptyCursor: Boolean = player.containerMenu.carried.isEmpty
                 if (type != null && from != -1 && to != -1) {
                     click(from)
                     if (two) click(to)
@@ -464,7 +436,7 @@ object InvUtils {
                 from = -1
                 to = -1
                 data = 0
-                if (!isRecursive && hadEmptyCursor && preType == SlotActionType.PICKUP && preTwo && preFrom != -1 && preTo != -1 && !player.currentScreenHandler.cursorStack.isEmpty) {
+                if (!isRecursive && hadEmptyCursor && preType == ContainerInput.PICKUP && preTwo && preFrom != -1 && preTo != -1 && !player.containerMenu.carried.isEmpty) {
                     isRecursive = true
                     click().slotId(preFrom)
                     isRecursive = false
@@ -473,60 +445,21 @@ object InvUtils {
         }
 
         private fun click(id: Int) {
+            val input = type ?: return
             runSafe {
-                playerController.clickSlot(player.currentScreenHandler.syncId, id, data, type, player)
+                playerController.handleContainerInput(player.containerMenu.containerId, id, data, input, player)
             }
         }
     }
 
-    class Task {
-        private val slot: Int
-        private val quickClick: Boolean
-        private val packetClick: Boolean
-
-        constructor() {
-            slot = -1
-            quickClick = false
-            packetClick = false
-        }
-
-        constructor(slot: Int, packetClick: Boolean = false) {
-            this.slot = slot
-            quickClick = false
-            this.packetClick = packetClick
-        }
-
-        constructor(slot: Int, quickClick: Boolean, packetClick: Boolean = false) {
-            this.slot = slot
-            this.quickClick = quickClick
-            this.packetClick = packetClick
-        }
-
+    class Task(private val slot: Int = -1, private val quickClick: Boolean = false) {
         fun runTask() {
             runSafe {
-                if (slot != -1) {
-                    if (packetClick) {
-                        connection.sendPacket(
-                            packetClick(
-                                slot, if (quickClick) SlotActionType.QUICK_MOVE else SlotActionType.PICKUP
-                            )
-                        )
-                    } else {
-                        playerController.clickSlot(
-                            player.currentScreenHandler.syncId,
-                            slot,
-                            0,
-                            if (quickClick) SlotActionType.QUICK_MOVE else SlotActionType.PICKUP,
-                            player
-                        )
-                        playerController.clickSlot(
-                            player.currentScreenHandler.syncId,
-                            slot,
-                            0,
-                            if (quickClick) SlotActionType.QUICK_MOVE else SlotActionType.PICKUP,
-                            player
-                        )
-                    }
+                if (slot == -1) {
+                    playerController.updateController()
+                } else if (player.containerMenu === player.inventoryMenu) {
+                    clickSlot(player.inventoryMenu.containerId, slot, 0,
+                        if (quickClick) ContainerInput.QUICK_MOVE else ContainerInput.PICKUP)
                 }
             }
         }

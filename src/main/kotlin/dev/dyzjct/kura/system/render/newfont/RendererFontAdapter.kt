@@ -1,12 +1,12 @@
 package dev.dyzjct.kura.system.render.newfont
 
-import net.minecraft.client.util.math.MatrixStack
+import org.joml.Matrix3x2fStack
 import java.awt.Font
 
 class RendererFontAdapter(fnt: Font, var size: Float) : FontAdapter {
     private val fontRenderer = FontRenderer(fnt, size.toInt())
 
-    override fun drawString(matrices: MatrixStack, text: String, x: Float, y: Float, color: Int) {
+    override fun drawString(matrices: Matrix3x2fStack, text: String, x: Float, y: Float, color: Int) {
         val color1 = color
         val a = (color1 shr 24 and 255).toFloat() / 255.0f
         val r = (color1 shr 16 and 255).toFloat() / 255.0f
@@ -15,12 +15,12 @@ class RendererFontAdapter(fnt: Font, var size: Float) : FontAdapter {
         drawString(matrices, text, x, y, r, g, b, a)
     }
 
-    override fun drawString(matrices: MatrixStack, text: String, x: Double, y: Double, color: Int) {
+    override fun drawString(matrices: Matrix3x2fStack, text: String, x: Double, y: Double, color: Int) {
         drawString(matrices, text, x.toFloat(), y.toFloat(), color)
     }
 
     override fun drawString(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         text: String,
         x: Float,
         y: Float,
@@ -33,11 +33,11 @@ class RendererFontAdapter(fnt: Font, var size: Float) : FontAdapter {
         fontRenderer.drawString(matrices, text, x, y - 3, r, g, b, v)
     }
 
-    override fun drawGradientString(matrices: MatrixStack, s: String, x: Float, y: Float, offset: Int) {
+    override fun drawGradientString(matrices: Matrix3x2fStack, s: String, x: Float, y: Float, offset: Int) {
         fontRenderer.drawGradientString(matrices, s, x, y - 3, offset)
     }
 
-    override fun drawCenteredString(matrices: MatrixStack, text: String, x: Double, y: Double, color: Int) {
+    override fun drawCenteredString(matrices: Matrix3x2fStack, text: String, x: Double, y: Double, color: Int) {
         val color1 = color
         val a = (color1 shr 24 and 255).toFloat() / 255.0f
         val r = (color1 shr 16 and 255).toFloat() / 255.0f
@@ -47,7 +47,7 @@ class RendererFontAdapter(fnt: Font, var size: Float) : FontAdapter {
     }
 
     override fun drawCenteredString(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         text: String,
         x: Double,
         y: Double,
@@ -66,6 +66,9 @@ class RendererFontAdapter(fnt: Font, var size: Float) : FontAdapter {
     override val fontHeight: Float
         get() = fontRenderer.fontHeight
 
+    override val visualHeight: Float
+        get() = fontRenderer.visualHeight
+
     override fun getFontHeight(text: String): Float {
         return fontHeight
     }
@@ -73,16 +76,16 @@ class RendererFontAdapter(fnt: Font, var size: Float) : FontAdapter {
     override val marginHeight: Float
         get() = fontHeight
 
-    override fun drawString(matrices: MatrixStack, s: String, x: Float, y: Float, color: Int, dropShadow: Boolean) {
+    override fun drawString(matrices: Matrix3x2fStack, s: String, x: Float, y: Float, color: Int, dropShadow: Boolean) {
         drawString(matrices, s, x, y, color)
     }
 
-    override fun drawString(matrices: MatrixStack, s: String, x: Double, y: Double, color: Int, dropShadow: Boolean) {
+    override fun drawString(matrices: Matrix3x2fStack, s: String, x: Double, y: Double, color: Int, dropShadow: Boolean) {
         drawString(matrices, s, x, y, color)
     }
 
     override fun drawString(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         s: String,
         x: Float,
         y: Float,

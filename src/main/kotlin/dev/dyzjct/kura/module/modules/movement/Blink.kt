@@ -7,10 +7,11 @@ import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.event.events.PacketEvents
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import net.minecraft.client.network.OtherClientPlayerEntity
-import net.minecraft.entity.Entity
-import net.minecraft.network.packet.Packet
-import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.player.RemotePlayer
+import net.minecraft.network.protocol.Packet
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket
+import net.minecraft.world.entity.Entity
 import java.util.*
 
 object Blink : Module(name = "Blink", category = Category.MOVEMENT) {
@@ -18,44 +19,48 @@ object Blink : Module(name = "Blink", category = Category.MOVEMENT) {
     private val health by isetting("Health", 5, 1, 32).isTrue { healthCheck }
 
     var packets: Queue<Packet<*>> = LinkedList()
-    private var clonedPlayer: OtherClientPlayerEntity? = null
+    private var clonedPlayer: RemotePlayer? = null
 
     override fun onDisable() {
         runSafe {
             while (packets.isNotEmpty()) {
-                connection.sendPacket(packets.poll())
+                connection.send(packets.poll())
             }
-            clonedPlayer?.let {
-                it.kill()
-                it.setRemoved(Entity.RemovalReason.KILLED)
-                it.onRemoved()
-            }
-            clonedPlayer = null
+        }
+        val clone = clonedPlayer ?: return
+        clonedPlayer = null
+        val level = clone.level() as ClientLevel
+        if (level.getEntity(clone.id) === clone) {
+            level.removeEntity(clone.id, Entity.RemovalReason.DISCARDED)
         }
     }
 
     override fun onEnable() {
         runSafe {
-            clonedPlayer = OtherClientPlayerEntity(
+            var entityId = -1
+            while (world.getEntity(entityId) != null) entityId--
+
+            val clone = RemotePlayer(
                 world,
                 GameProfile(UUID.fromString("60569353-f22b-42da-b84b-d706a65c5ddf"), player.name.string)
-            )
-            clonedPlayer?.let { fakePlayer ->
-                fakePlayer.copyPositionAndRotation(player)
-                for (potionEffect in player.activeStatusEffects) {
-                    fakePlayer.addStatusEffect(potionEffect.value)
+            ).apply {
+                id = entityId
+                copyPosition(player)
+                for (potionEffect in player.activeEffects) {
+                    addEffect(net.minecraft.world.effect.MobEffectInstance(potionEffect))
                 }
-                fakePlayer.health = player.health
-                fakePlayer.inventory.clone(player.inventory)
-                fakePlayer.yaw = player.yaw
-                world.addEntity(fakePlayer)
+                health = player.health
+                inventory.replaceWith(player.inventory)
+                yRot = player.yRot
             }
+            world.addEntity(clone)
+            clonedPlayer = clone
         }
     }
 
     init {
         safeEventListener<PacketEvents.Send> {
-            if (isEnabled && (it.packet is PlayerMoveC2SPacket)) {
+            if (isEnabled && (it.packet is ServerboundMovePlayerPacket)) {
                 it.cancelled = true
                 packets.add(it.packet)
             }

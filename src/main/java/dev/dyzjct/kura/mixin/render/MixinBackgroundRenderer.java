@@ -1,37 +1,40 @@
 package dev.dyzjct.kura.mixin.render;
 
-import com.mojang.blaze3d.systems.RenderSystem;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import dev.dyzjct.kura.module.modules.render.Brightness;
 import dev.dyzjct.kura.module.modules.render.NoRender;
-import net.minecraft.client.render.BackgroundRenderer;
-import net.minecraft.client.render.Camera;
-import net.minecraft.block.enums.CameraSubmersionType;
+import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.fog.FogData;
+import net.minecraft.client.renderer.fog.FogRenderer;
+import net.minecraft.world.level.material.FogType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(BackgroundRenderer.class)
+@Mixin(FogRenderer.class)
 public class MixinBackgroundRenderer {
-    @Redirect(method = "applyFog", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/Camera;getSubmersionType()Lnet/minecraft/block/enums/CameraSubmersionType;"))
-    private static CameraSubmersionType onApplyFog(Camera camera) {
-        CameraSubmersionType cameraSubmersionType = camera.getSubmersionType();
-        if (NoRender.INSTANCE.isEnabled() && NoRender.INSTANCE.getBlockLayer().getValue()) {
-            if (cameraSubmersionType == CameraSubmersionType.LAVA || cameraSubmersionType == CameraSubmersionType.WATER) {
-                return CameraSubmersionType.NONE;
-            }
-        }
-        return cameraSubmersionType;
+    @ModifyExpressionValue(method = "computeFogColor", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/world/entity/LivingEntity;hasEffect(Lnet/minecraft/core/Holder;)Z", ordinal = 0))
+    private boolean kura$hasNightVision(boolean original) {
+        return original || Brightness.INSTANCE.isEnabled();
     }
 
-    @Inject(method = "applyFog", at = @At("TAIL"))
-    private static void onRenderFog(Camera camera, BackgroundRenderer.FogType fogType, float viewDistance, boolean thickFog, float tickDelta, CallbackInfo info) {
-        if (NoRender.INSTANCE.isEnabled() && NoRender.INSTANCE.getFog().getValue()) {
-            if (fogType == BackgroundRenderer.FogType.FOG_TERRAIN) {
-                RenderSystem.setShaderFogStart(viewDistance * 4);
-                RenderSystem.setShaderFogEnd(viewDistance * 4.25f);
-            }
-        }
+    @Inject(method = "getFogType", at = @At("RETURN"), cancellable = true)
+    private void kura$fluidFog(Camera camera, CallbackInfoReturnable<FogType> info) {
+        if (!NoRender.INSTANCE.isEnabled() || !NoRender.INSTANCE.getBlockLayer().getValue()) return;
+        FogType type = info.getReturnValue();
+        if (type == FogType.LAVA || type == FogType.WATER) info.setReturnValue(FogType.ATMOSPHERIC);
     }
 
+    @Inject(method = "setupFog", at = @At("RETURN"))
+    private void kura$terrainFog(Camera camera, int renderDistance, DeltaTracker delta, float darkening, ClientLevel level,
+                                 CallbackInfoReturnable<FogData> info) {
+        if (!NoRender.INSTANCE.isEnabled() || !NoRender.INSTANCE.getFog().getValue()) return;
+        FogData fog = info.getReturnValue();
+        fog.environmentalStart = fog.renderDistanceStart = renderDistance * 64.0f;
+        fog.environmentalEnd = fog.renderDistanceEnd = renderDistance * 68.0f;
+    }
 }

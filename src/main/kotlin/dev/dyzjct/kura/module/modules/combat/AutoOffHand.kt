@@ -6,12 +6,12 @@ import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.util.time.TickTimer
 import dev.dyzjct.kura.util.time.TimerUtils
 import dev.dyzjct.kura.util.inventory.InvUtils.inventoryAndHotbarSlots
-import net.minecraft.client.gui.screen.ingame.InventoryScreen
-import net.minecraft.item.Item
-import net.minecraft.item.ItemStack
-import net.minecraft.item.Items
-import net.minecraft.screen.ScreenHandlerContext
-import net.minecraft.screen.slot.SlotActionType
+import net.minecraft.client.gui.screens.inventory.InventoryScreen
+import net.minecraft.world.item.Item
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import net.minecraft.world.inventory.ContainerLevelAccess
+import net.minecraft.world.inventory.ContainerInput
 import java.util.concurrent.atomic.AtomicInteger
 
 object AutoOffHand : Module(
@@ -32,12 +32,12 @@ object AutoOffHand : Module(
                 ItemMode.Gap -> Items.ENCHANTED_GOLDEN_APPLE
                 else -> Items.END_CRYSTAL
             }
-            if (!findItems(findingItem) || (mc.currentScreen is ScreenHandlerContext && mc.currentScreen !is InventoryScreen)) {
+            if (!findItems(findingItem) || (mc.gui.screen() is ContainerLevelAccess && mc.gui.screen() !is InventoryScreen)) {
                 return@onMotion
             }
             if (timer.tickAndReset(25)) {
-                if (player.offHandStack.item != findingItem) {
-                    val offhandEmptyPreSwitch = player.offHandStack.item == Items.AIR
+                if (player.offhandItem.item != findingItem) {
+                    val offhandEmptyPreSwitch = player.offhandItem.item == Items.AIR
                     legitBypass(preferredSlot)
                     legitBypass(45)
                     if (!offhandEmptyPreSwitch) {
@@ -51,11 +51,11 @@ object AutoOffHand : Module(
     private fun SafeClientEvent.legitBypass(slot: Int) {
         runCatching {
             if (strict.value) {
-                player.velocity.x = 0.0
-                player.velocity.z = 0.0
-                player.movementSpeed = 0.0f
+                player.deltaMovement.x = 0.0
+                player.deltaMovement.z = 0.0
+                player.speed = 0.0f
             }
-            playerController.clickSlot(player.currentScreenHandler.syncId, slot, 0, SlotActionType.PICKUP, player)
+            playerController.handleContainerInput(player.containerMenu.containerId, slot, 0, ContainerInput.PICKUP, player)
         }
     }
 
@@ -74,8 +74,8 @@ object AutoOffHand : Module(
             }
             numOfItems += numOfItemsInStack
         }
-        if (player.offHandStack.item == item) {
-            numOfItems += player.offHandStack.count
+        if (player.offhandItem.item == item) {
+            numOfItems += player.offhandItem.count
         }
         return numOfItems != 0
     }

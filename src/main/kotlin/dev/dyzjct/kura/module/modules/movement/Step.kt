@@ -5,14 +5,14 @@ import dev.dyzjct.kura.Kura
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.util.time.TimerUtils
-import net.minecraft.entity.Entity
-import net.minecraft.entity.LivingEntity
-import net.minecraft.entity.attribute.EntityAttributes
-import net.minecraft.entity.passive.HorseEntity
-import net.minecraft.entity.passive.LlamaEntity
-import net.minecraft.entity.passive.MuleEntity
-import net.minecraft.entity.passive.PigEntity
-import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket.PositionAndOnGround
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.ai.attributes.Attributes
+import net.minecraft.world.entity.animal.equine.Horse
+import net.minecraft.world.entity.animal.equine.Llama
+import net.minecraft.world.entity.animal.equine.Mule
+import net.minecraft.world.entity.animal.pig.Pig
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Pos
 
 object Step : Module(
     name = "Step",
@@ -20,7 +20,7 @@ object Step : Module(
     category = Category.MOVEMENT
 ) {
     private fun Entity.setStepHeight(value: Float) {
-        (this as? LivingEntity)?.getAttributeInstance(EntityAttributes.GENERIC_STEP_HEIGHT)?.baseValue = value.toDouble()
+        (this as? LivingEntity)?.getAttribute(Attributes.STEP_HEIGHT)?.baseValue = value.toDouble()
     }
 
     private var mode = msetting("Mode", Mode.VANILLA)
@@ -33,25 +33,32 @@ object Step : Module(
     private var entityRiding: Entity? = null
     private var stepTimer = TimerUtils()
 
+    val effectiveStepHeight: Double
+        get() = when (mode.value) {
+            Mode.VANILLA -> stepHeight0.value.toDouble()
+            Mode.PACKET -> if (strict.value) minOf(stepHeight0.value.toDouble(), 1.0) else minOf(stepHeight0.value.toDouble(), 2.5)
+            else -> stepHeight0.value.toDouble()
+        }
+
     init {
         onMotion {
             if (timer.value) Kura.TICK_TIMER = timerSpeed.value
-            if (player.isOnGround && stepTimer.passed(stepDelay.value)) {
-                if (player.isRiding) {
-                    player.controllingVehicle?.let {
+            if (player.onGround() && stepTimer.passed(stepDelay.value)) {
+                if (player.isPassenger) {
+                    player.controlledVehicle?.let {
                         entityRiding = it
                         if (entityStep.value) {
                             it.setStepHeight(stepHeight0.value)
                         }
                     }
-                } else if (player.controllingVehicle == null) {
+                } else if (player.controlledVehicle == null) {
                     player.setStepHeight(stepHeight0.value)
                 }
             } else {
-                if (player.isRiding && player.controllingVehicle != null) {
-                    entityRiding = player.controllingVehicle
+                if (player.isPassenger && player.controlledVehicle != null) {
+                    entityRiding = player.controlledVehicle
                     entityRiding?.let { entityRiding ->
-                        if (entityRiding is HorseEntity || entityRiding is LlamaEntity || entityRiding is MuleEntity || entityRiding is PigEntity && player.controllingVehicle === entityRiding && entityRiding.canBeSaddled()) {
+                        if (entityRiding is Horse || entityRiding is Llama || entityRiding is Mule || entityRiding is Pig && player.controlledVehicle === entityRiding && !entityRiding.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.SADDLE).isEmpty) {
                             entityRiding.setStepHeight(1f)
                         } else {
                             entityRiding.setStepHeight(0.5f)
@@ -67,7 +74,7 @@ object Step : Module(
                 }
 
                 Mode.PACKET -> {
-                    val stepHeight = player.y - player.prevY
+                    val stepHeight = player.y - player.yo
 
                     if (stepHeight <= 0.75 || stepHeight > stepHeight0.value || strict.value && stepHeight > 1) {
                         return@onMotion
@@ -76,12 +83,12 @@ object Step : Module(
                     val offsets = getOffset(stepHeight)
                     if (offsets != null && offsets.size > 1) {
                         for (offset in offsets) {
-                            player.networkHandler.sendPacket(
-                                PositionAndOnGround(
-                                    player.prevX,
-                                    player.prevY + offset,
-                                    player.prevZ,
-                                    false
+                            player.connection.send(
+                                Pos(
+                                    player.xo,
+                                    player.yo + offset,
+                                    player.zo,
+                                    false, player.horizontalCollision
                                 )
                             )
                         }

@@ -17,12 +17,12 @@ class ModeSetting<T : Enum<*>>(modeName: String, contain: AbstractModule, clazz:
     var indexValue: Int = getIndexMode(clazz)
         private set
 
-    val modes: Array<T> get() = value::class.java.enumConstants as Array<T>
+    val modes: Array<T> get() = value.declaringJavaClass.enumConstants as Array<T>
 
     val modesAsStrings: Array<String> get() = modes.map { it.toString() }.toTypedArray()
 
     fun setValueByString(str: String) {
-        value = java.lang.Enum.valueOf(value::class.java, str) as T
+        value = java.lang.Enum.valueOf(value.declaringJavaClass, str) as T
     }
 
     fun setValueByIndex(index: Int) {
@@ -53,7 +53,7 @@ class ModeSetting<T : Enum<*>>(modeName: String, contain: AbstractModule, clazz:
     }
 
     private fun getNames(clazz: Enum<*>): Array<String> {
-        return clazz::class.java.enumConstants.map { it.name }.toTypedArray()
+        return clazz.declaringJavaClass.enumConstants.map { it.name }.toTypedArray()
     }
 
     val valueAsString: String get() = value.toString()

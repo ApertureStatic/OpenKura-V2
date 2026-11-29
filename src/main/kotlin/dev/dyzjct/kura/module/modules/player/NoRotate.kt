@@ -2,15 +2,21 @@ package dev.dyzjct.kura.module.modules.player
 
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket
+import net.minecraft.world.entity.PositionMoveRotation
+import net.minecraft.world.entity.Relative
 
 object NoRotate : Module(name = "NoRotate",  category = Category.PLAYER) {
     init {
         onPacketReceive { event ->
-            if (event.packet is PlayerPositionLookS2CPacket) {
-                event.packet.yaw = player.getYaw()
-                event.packet.pitch = player.getPitch()
-            }
+            val packet = event.packet as? ClientboundPlayerPositionPacket ?: return@onPacketReceive
+            val change = packet.change()
+            val relative = packet.relatives()
+            val yaw = if (Relative.Y_ROT in relative) 0f else player.yRot
+            val pitch = if (Relative.X_ROT in relative) 0f else player.xRot
+            event.replacement = ClientboundPlayerPositionPacket.of(
+                packet.id(), PositionMoveRotation(change.position(), change.deltaMovement(), yaw, pitch), relative
+            )
         }
     }
 }

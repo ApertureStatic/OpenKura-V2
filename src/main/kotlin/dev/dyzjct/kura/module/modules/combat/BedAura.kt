@@ -26,22 +26,22 @@ import dev.dyzjct.kura.util.time.TimerUtils
 //import dev.dyzjct.kura.util.extension.sq
 //import dev.dyzjct.kura.util.extension.fastPos
 //import dev.dyzjct.kura.util.extension.sendSequencedPacket
-//import net.minecraft.block.BedBlock
-//import net.minecraft.block.Blocks
-//import net.minecraft.client.gui.screen.ingame.CraftingScreen
-//import net.minecraft.entity.player.PlayerEntity
+//import net.minecraft.world.level.block.BedBlock
+//import net.minecraft.world.level.block.Blocks
+//import net.minecraft.client.gui.screens.inventory.CraftingScreen
+//import net.minecraft.world.entity.player.Player
 //import net.minecraft.item.BedItem
-//import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket
-//import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket
-//import net.minecraft.screen.ScreenHandlerContext
-//import net.minecraft.screen.slot.SlotActionType
-//import net.minecraft.util.Hand
-//import net.minecraft.util.hit.BlockHitResult
-//import net.minecraft.util.math.BlockPos
-//import net.minecraft.util.math.BlockPos.Mutable
-//import net.minecraft.util.math.Box
-//import net.minecraft.util.math.Direction
-//import net.minecraft.util.math.Vec3d
+//import net.minecraft.network.protocol.game.ServerboundSwingPacket
+//import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket
+//import net.minecraft.world.inventory.ContainerLevelAccess
+//import net.minecraft.world.inventory.ContainerInput
+//import net.minecraft.world.InteractionHand
+//import net.minecraft.world.phys.BlockHitResult
+//import net.minecraft.core.BlockPos
+//import net.minecraft.core.BlockPos.MutableBlockPos
+//import net.minecraft.world.phys.AABB
+//import net.minecraft.core.Direction
+//import net.minecraft.world.phys.Vec3
 //import java.awt.Color
 //import java.util.concurrent.ConcurrentHashMap
 //import kotlin.math.max
@@ -64,7 +64,7 @@ import dev.dyzjct.kura.util.time.TimerUtils
 //    private var blockPos: BlockPos? = null
 //    private var bedExplodePos: BlockPos? = null
 //    private var direction: Direction? = null
-//    private var renderEnt: PlayerEntity? = null
+//    private var renderEnt: Player? = null
 //    private var packetTimer = TimerUtils()
 //    private var placeTimer = TimerUtils()
 //    private var clickTimer = TimerUtils()
@@ -80,15 +80,15 @@ import dev.dyzjct.kura.util.time.TimerUtils
 //
 //    //Fixed Render
 //    private var lastBlockPos: BlockPos? = null
-//    private var lastRenderPos: Vec3d? = null
-//    private var prevPos: Vec3d? = null
-//    private var currentPos: Vec3d? = null
+//    private var lastRenderPos: Vec3? = null
+//    private var prevPos: Vec3? = null
+//    private var currentPos: Vec3? = null
 //
 //    //Expanded Render
 //    private var lastBlockPosE: BlockPos? = null
-//    private var lastRenderPosE: Vec3d? = null
-//    private var prevPosE: Vec3d? = null
-//    private var currentPosE: Vec3d? = null
+//    private var lastRenderPosE: Vec3? = null
+//    private var prevPosE: Vec3? = null
+//    private var currentPosE: Vec3? = null
 //
 //    init {
 //        safeConcurrentListener<RunGameLoopEvent.Tick> {
@@ -131,9 +131,9 @@ import dev.dyzjct.kura.util.time.TimerUtils
 //                        }
 //                    }
 //                }
-//                offhand = player.getStackInHand(Hand.OFF_HAND).item is BedItem
+//                offhand = player.getStackInHand(InteractionHand.OFF_HAND).item is BedItem
 //                var bedSlot =
-//                    if (player.getStackInHand(Hand.MAIN_HAND).item is BedItem) player.inventory.selectedSlot else -1
+//                    if (player.getStackInHand(InteractionHand.MAIN_HAND).item is BedItem) player.inventory.selectedSlot else -1
 //                if (bedSlot == -1) {
 //                    for (l in 0..8) {
 //                        if (player.inventory.getStack(l).item !is BedItem) continue
@@ -148,7 +148,7 @@ import dev.dyzjct.kura.util.time.TimerUtils
 //                            if (inventoryTimer.tickAndReset(invClickDelay.value)) {
 //                                if (mc.currentScreen !is CraftingScreen) {
 //                                    playerController.clickSlot(
-//                                        player.currentScreenHandler.syncId, i, 0, SlotActionType.QUICK_MOVE, player
+//                                        player.currentScreenHandler.syncId, i, 0, ContainerInput.QUICK_MOVE, player
 //                                    )
 //                                    playerController.updateController()
 //                                }
@@ -157,7 +157,7 @@ import dev.dyzjct.kura.util.time.TimerUtils
 //                        }
 //                    }
 //                    bedSlot =
-//                        if (player.getStackInHand(Hand.MAIN_HAND).item is BedItem) player.inventory.selectedSlot else -1
+//                        if (player.getStackInHand(InteractionHand.MAIN_HAND).item is BedItem) player.inventory.selectedSlot else -1
 //                    if (bedSlot == -1) {
 //                        for (l in 0..8) {
 //                            if (player.inventory.getStack(l).item !is BedItem) continue
@@ -198,11 +198,11 @@ import dev.dyzjct.kura.util.time.TimerUtils
 //                            }
 //                        }
 //                        if (world.getBlockState(bedExplodePos).block is BedBlock) {
-//                            connection.sendPacket(HandSwingC2SPacket(if (offhand) Hand.OFF_HAND else Hand.MAIN_HAND))
+//                            connection.sendPacket(ServerboundSwingPacket(if (offhand) InteractionHand.OFF_HAND else InteractionHand.MAIN_HAND))
 //                            if (clickTimer.tickAndReset(clickDelay.value)) {
 //                                sendSequencedPacket(world) {
-//                                    PlayerInteractBlockC2SPacket(
-//                                        Hand.MAIN_HAND, BlockHitResult(
+//                                    ServerboundUseItemOnPacket(
+//                                        InteractionHand.MAIN_HAND, BlockHitResult(
 //                                            bedExplodePos.toCenterPos(), Direction.UP, bedExplodePos, false
 //                                        ), it
 //                                    )
@@ -216,10 +216,10 @@ import dev.dyzjct.kura.util.time.TimerUtils
 //                                    fastPos(bedExplodePos, sequence = it)
 //                                }
 //                            }
-//                            connection.sendPacket(HandSwingC2SPacket(if (offhand) Hand.OFF_HAND else Hand.MAIN_HAND))
+//                            connection.sendPacket(ServerboundSwingPacket(if (offhand) InteractionHand.OFF_HAND else InteractionHand.MAIN_HAND))
 //                            sendSequencedPacket(world) {
-//                                PlayerInteractBlockC2SPacket(
-//                                    Hand.MAIN_HAND,
+//                                ServerboundUseItemOnPacket(
+//                                    InteractionHand.MAIN_HAND,
 //                                    BlockHitResult(bedExplodePos.toCenterPos(), Direction.UP, bedExplodePos, false),
 //                                    it
 //                                )
@@ -236,7 +236,7 @@ import dev.dyzjct.kura.util.time.TimerUtils
 //            if (!motionRender.value) {
 //                bedExplodePos?.let { bedExplodePos ->
 //                    val posOffset = direction?.let { bedExplodePos.offset(it) } ?: return@onRender3D
-//                    //val box = Box(pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble(), pos.x + 1.0, pos.y + 0.5, pos.z + 1.0)
+//                    //val box = AABB(pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble(), pos.x + 1.0, pos.y + 0.5, pos.z + 1.0)
 //                    if (renderBlocks.isNotEmpty()) {
 //                        renderBlocks.forEach { (pos: BlockPos, time: Long) ->
 //                            if (System.currentTimeMillis() - time > 250f) {
@@ -245,9 +245,9 @@ import dev.dyzjct.kura.util.time.TimerUtils
 //                                val scale = Easing.OUT_CUBIC.dec(Easing.toDelta(time, 250f))
 //                                //event.matrices.translate((bedExplodePos.x - mc.gameRenderer.camera.pos.x).toFloat(), (bedExplodePos.y - mc.gameRenderer.camera.pos.y).toFloat(), (bedExplodePos.z - mc.gameRenderer.camera.pos.z).toFloat())
 //                                val renderer = ESPRenderer()
-//                                val box = Box(posOffset)
-//                                val box2 = Box(bedExplodePos)
-//                                val bestBox = Box(
+//                                val box = AABB(posOffset)
+//                                val box2 = AABB(bedExplodePos)
+//                                val bestBox = AABB(
 //                                    min(box.minX, box2.minX),
 //                                    box.minY,
 //                                    min(box.minZ, box2.minZ),
@@ -272,8 +272,8 @@ import dev.dyzjct.kura.util.time.TimerUtils
 //        }
 //    }
 //
-//    private fun toRenderBox(box: Box, box2: Box): Box {
-//        return Box(
+//    private fun toRenderBox(box: AABB, box2: AABB): AABB {
+//        return AABB(
 //            min(box.minX, box2.minX),
 //            box.minY,
 //            min(box.minZ, box2.minZ),
@@ -376,7 +376,7 @@ import dev.dyzjct.kura.util.time.TimerUtils
 //    }
 //
 //    private fun SafeClientEvent.canPlaceBed(
-//        target: PlayerEntity, blockPosList: List<BlockPos>
+//        target: Player, blockPosList: List<BlockPos>
 //    ): List<BedSaver> {
 //        val bedSaverList = ArrayList<BedSaver>()
 //        val list = ArrayList<Direction>()
@@ -391,7 +391,7 @@ import dev.dyzjct.kura.util.time.TimerUtils
 //                val boostBlock2 = world.getBlockState(boost2).block
 //                if (!world.isAir(boost) && boostBlock !is BedBlock || !world.isAir(boost2) && boostBlock2 !is BedBlock || !world.getBlockState(
 //                        pos
-//                    ).isOpaqueFullCube(world, pos) || target.boundingBox.intersects(Box(boost)) || calcDamage(
+//                    ).isOpaqueFullCube(world, pos) || target.boundingBox.intersects(AABB(boost)) || calcDamage(
 //                        player,
 //                        player.pos,
 //                        player.boundingBox,

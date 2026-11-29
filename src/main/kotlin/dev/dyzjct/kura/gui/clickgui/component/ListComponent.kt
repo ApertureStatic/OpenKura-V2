@@ -2,71 +2,87 @@ package dev.dyzjct.kura.gui.clickgui.component
 
 import dev.dyzjct.kura.gui.clickgui.render.DrawDelegate
 import dev.dyzjct.kura.gui.clickgui.render.DrawScope
-import dev.dyzjct.kura.util.animation.AnimationFlag
-import dev.dyzjct.kura.util.animation.Easing
-import net.minecraft.client.gui.DrawContext
+import dev.dyzjct.kura.system.render.graphic.Render2DEngine
+import dev.dyzjct.kura.system.render.m3.M3Shapes
+import dev.dyzjct.kura.system.render.m3.SpringSpec
+import dev.dyzjct.kura.system.render.m3.SpringValue
 
 abstract class ListComponent(
     val parentComponent: Component,
     protected val selfHeight: Float,
-    protected val elementSpacing: Float = 2f,
-    duration: Float = 500f
+    protected val elementSpacing: Float = 2.5f
 ) : Component {
     val elements = mutableListOf<Component>()
+    protected val openSpring = SpringValue(0f, { SpringSpec.spatialDefault() }, epsilon = 0.0001f)
     var isOpened = false
+        set(value) {
+            if (field == value) return
+            field = value
+            openSpring.animateTo(if (value) 1f else 0f)
+        }
 
-    protected val animationFlag = AnimationFlag(Easing.OUT_QUAD, duration)
+    override var height: Float = selfHeight
+    protected var totalHeight: Float = selfHeight
+    override val layoutHeight: Float
+        get() = if (isOpened) expandedLayoutHeight else selfHeight
+    protected val expandedLayoutHeight: Float
+        get() = visibleElements().fold(totalHeight) { measured, child ->
+            measured + (child.layoutHeight - child.height)
+        }
 
-    override var height: Float = 0f
-    protected var totalHeight: Float = 0f
-    protected var playingAnimation = false
-
-    override fun renderDelegate(context: DrawContext, mouseX: Float, mouseY: Float) {
-        refreshHeight()
-        super.renderDelegate(context, mouseX, mouseY)
+    protected fun visibleElements(): List<Component> {
+        return elements.filter { it !is Visible || it.isVisible() }
     }
 
-    private fun refreshHeight() {
-        val targetHeight = if (isOpened) totalHeight else selfHeight
-        val animatedHeight = animationFlag.getAndUpdate(targetHeight)
-        height = animatedHeight
-
-        if (playingAnimation) {
-            if (animatedHeight == targetHeight) {
-                playingAnimation = false
-            }
-            parentComponent.rearrange()
+    override fun updateAnimation() {
+        visibleElements().forEach { it.updateAnimation() }
+        val progress = openSpring.animateTo(if (isOpened) 1f else 0f)
+        if (!isOpened && progress <= 0f && openSpring.velocity <= 0f) {
+            openSpring.snapTo(0f)
         }
+        rearrange()
+    }
+
+    protected fun updateHeight() {
+        height = selfHeight + (totalHeight - selfHeight).coerceAtLeast(0f) * openSpring.value.coerceAtLeast(0f)
     }
 
     protected fun setOpenState(isOpened: Boolean) {
-        playingAnimation = true
         this.isOpened = isOpened
     }
 
     protected fun forceSetOpenState(isOpened: Boolean) {
-        animationFlag.forceUpdate(if (isOpened) totalHeight else selfHeight)
         this.isOpened = isOpened
-        height = selfHeight
+        openSpring.snapTo(if (isOpened) 1f else 0f)
+        updateHeight()
     }
 
     protected fun DrawScope.renderChildElements(mouseX: Float, mouseY: Float) {
-        if (height != selfHeight) {
-            context.enableScissor(x.toInt(), y.toInt(), (x + width).toInt(), (y + height).toInt())
-            elements.forEach {
-                it.renderDelegate(context, mouseX, mouseY)
+        if (height > selfHeight + 0.5f) {
+            val openAlpha = openSpring.value.coerceIn(0f, 1f)
+            if (openAlpha <= 0.01f) return
+            val slideY = (1f - openAlpha) * -4.5f
+            Render2DEngine.addWindow(context.pose(), Render2DEngine.Rectangle(x, y + selfHeight, x + width, y + height))
+            context.pose().pushMatrix()
+            context.pose().translate(0f, slideY)
+            try {
+                M3Shapes.withGlobalAlpha(openAlpha) {
+                    visibleElements().forEach {
+                        if (it.y + slideY < y + height && it.y + it.height + slideY > y + selfHeight) {
+                            it.renderDelegate(context, mouseX, mouseY - slideY)
+                        }
+                    }
+                }
+            } finally {
+                context.pose().popMatrix()
+                Render2DEngine.popWindow()
             }
-            context.disableScissor()
         }
     }
 
     override fun rearrange() {
-        if (height == selfHeight) {
-            return
-        }
-
         var offsetY = selfHeight + elementSpacing
-        elements.forEach {
+        visibleElements().forEach {
             it.x = x
             it.y = y + offsetY
             it.rearrange()
@@ -74,10 +90,7 @@ abstract class ListComponent(
         }
         totalHeight = offsetY
 
-        if (!playingAnimation) {
-            height = if (isOpened) totalHeight else selfHeight
-            animationFlag.forceUpdate(totalHeight)
-        }
+        updateHeight()
     }
 
     override fun mouseClicked(mouseX: Float, mouseY: Float, button: Int): Boolean {
@@ -89,17 +102,12 @@ abstract class ListComponent(
             } else {
                 reduce()
             }
+            rearrange()
             return true
         }
 
-        if (isOpened) {
-            return elements.filter {
-                if (it is Visible) {
-                    it.isVisible()
-                } else {
-                    true
-                }
-            }.any {
+        if (isOpened && isHovering(mouseX, mouseY)) {
+            return visibleElements().any {
                 it.mouseClicked(mouseX, mouseY, button)
             }
         }
@@ -109,15 +117,13 @@ abstract class ListComponent(
 
     override fun mouseReleased(mouseX: Float, mouseY: Float, button: Int): Boolean {
         if (isOpened) {
-            return elements.filter {
-                if (it is Visible) {
-                    it.isVisible()
-                } else {
-                    true
+            var handled = false
+            for (element in visibleElements()) {
+                if (element.mouseReleased(mouseX, mouseY, button)) {
+                    handled = true
                 }
-            }.any {
-                it.mouseReleased(mouseX, mouseY, button)
             }
+            return handled
         }
 
         return false
@@ -125,14 +131,18 @@ abstract class ListComponent(
 
     override fun keyTyped(keyCode: Int): Boolean {
         if (isOpened) {
-            return elements.filter {
-                if (it is Visible) {
-                    it.isVisible()
-                } else {
-                    true
-                }
-            }.any {
+            return visibleElements().any {
                 it.keyTyped(keyCode)
+            }
+        }
+
+        return false
+    }
+
+    override fun charTyped(chr: Char, modifiers: Int): Boolean {
+        if (isOpened) {
+            return visibleElements().any {
+                it.charTyped(chr, modifiers)
             }
         }
 

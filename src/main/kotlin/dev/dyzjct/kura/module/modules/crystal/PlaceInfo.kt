@@ -1,20 +1,16 @@
 package dev.dyzjct.kura.module.modules.crystal
 
+import dev.dyzjct.kura.manager.FriendManager
 import dev.dyzjct.kura.util.interfaces.Wrapper
 import dev.dyzjct.kura.util.math.vector.Vec3f
 import dev.dyzjct.kura.util.world.getHitVecOffset
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
-import dev.dyzjct.kura.module.modules.client.CombatSystem
-import dev.dyzjct.kura.module.modules.crystal.AutoCrystal.getPlaceSide
-import net.minecraft.client.network.ClientPlayerEntity
-import net.minecraft.entity.EntityType
-import net.minecraft.entity.EquipmentSlot
-import net.minecraft.entity.LivingEntity
-import net.minecraft.item.ItemStack
-import net.minecraft.util.Arm
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Direction
-import net.minecraft.util.math.Vec3d
+import dev.dyzjct.kura.module.modules.crystal.AutoCrystalLite.getPlaceSide
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
+import net.minecraft.world.phys.Vec3
 
 open class PlaceInfo(
     open val target: LivingEntity,
@@ -23,18 +19,18 @@ open class PlaceInfo(
     open val targetDamage: Double,
     open val side: Direction,
     open val hitVecOffset: Vec3f,
-    open val hitVec: Vec3d,
+    open val hitVec: Vec3,
 ) {
     class Mutable(
         target: LivingEntity
     ) : PlaceInfo(
         target,
-        BlockPos.ORIGIN,
+        BlockPos.ZERO,
         Float.MAX_VALUE,
-        AutoCrystal.forcePlaceDmg.value,
+        -1.0,
         Direction.UP,
         Vec3f.ZERO,
-        Vec3d.ZERO
+        Vec3.ZERO
     ) {
         override var target = target; private set
         override var blockPos = super.blockPos; private set
@@ -58,21 +54,21 @@ open class PlaceInfo(
             this.targetDamage = targetDamage
         }
 
-        fun clear(player: ClientPlayerEntity) {
-            update(player, BlockPos.ORIGIN, Double.MAX_VALUE, AutoCrystal.forcePlaceDmg.value)
+        fun clear(player: LocalPlayer) {
+            update(player, BlockPos.ZERO, Double.MAX_VALUE, -1.0)
         }
 
-        fun calcPlacement(event: SafeClientEvent) {
+        fun calcPlacement(event: SafeClientEvent, strict: Boolean = true) {
             event {
                 side = getPlaceSide(blockPos)
                 hitVecOffset = getHitVecOffset(side)
-                hitVec = Vec3d(
+                hitVec = Vec3(
                     (blockPos.x + hitVecOffset.x).toDouble(),
                     (blockPos.y + hitVecOffset.y).toDouble(), (blockPos.z + hitVecOffset.z).toDouble()
                 )
-                if (!CombatSystem.strictDirection) {
+                if (!strict) {
                     hitVecOffset = Vec3f(0.5f, 1.0f, 0.5f)
-                    hitVec = Vec3d(blockPos.x + 0.5, blockPos.y + 1.0, blockPos.z + 0.5)
+                    hitVec = Vec3(blockPos.x + 0.5, blockPos.y + 1.0, blockPos.z + 0.5)
                 }
             }
         }
@@ -82,30 +78,11 @@ open class PlaceInfo(
         fun takeValid(): Mutable? {
             return this.takeIf {
                 target != Wrapper.player
+                        && !FriendManager.isTeammate(target)
                         && selfDamage != Float.MAX_VALUE
-                        && targetDamage != AutoCrystal.forcePlaceDmg.value
+                        && targetDamage >= 0.0
             }
         }
     }
 
-    companion object {
-        @Suppress("NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
-        @JvmField
-        val INVALID = PlaceInfo(object : LivingEntity(EntityType.PLAYER, null) {
-            override fun getArmorItems(): MutableIterable<ItemStack> {
-                return ArrayList()
-            }
-
-            override fun equipStack(slot: EquipmentSlot, stack: ItemStack) {
-            }
-
-            override fun getEquippedStack(slot: EquipmentSlot): ItemStack {
-                return ItemStack.EMPTY
-            }
-
-            override fun getMainArm(): Arm {
-                return Arm.RIGHT
-            }
-        }, BlockPos.ORIGIN, Float.NaN, Double.NaN, Direction.UP, Vec3f.ZERO, Vec3d.ZERO)
-    }
 }

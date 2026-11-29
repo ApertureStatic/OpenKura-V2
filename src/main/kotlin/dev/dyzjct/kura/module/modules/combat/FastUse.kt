@@ -3,8 +3,8 @@ package dev.dyzjct.kura.module.modules.combat
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.util.concurrent.runSafe
-import net.minecraft.item.BlockItem
-import net.minecraft.item.Items
+import net.minecraft.world.item.BlockItem
+import net.minecraft.world.item.Items
 
 object FastUse :
     Module(name = "FastUse", description = "Use items faster", category = Category.COMBAT) {
@@ -17,19 +17,19 @@ object FastUse :
 
     init {
         onMotion {
-            if (player.mainHandStack.item == Items.BOW && bow.value ||
-                player.mainHandStack.item == Items.EXPERIENCE_BOTTLE && exp.value ||
-                player.mainHandStack.item is BlockItem && block.value
+            if (player.mainHandItem.item == Items.BOW && bow.value ||
+                player.mainHandItem.item == Items.EXPERIENCE_BOTTLE && exp.value ||
+                player.mainHandItem.item is BlockItem && block.value
             ) {
-                mc.itemUseCooldown =
-                    mc.itemUseCooldown.coerceAtMost(delay.value)
+                mc.rightClickDelay =
+                    mc.rightClickDelay.coerceAtMost(delay.value)
             }
         }
     }
 
     override fun onDisable() {
         runSafe {
-            mc.itemUseCooldown = 2
+            mc.rightClickDelay = 2
         }
     }
 }

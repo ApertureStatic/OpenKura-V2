@@ -5,7 +5,7 @@ import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.event.events.screen.GuiScreenEvent
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.util.chat.ChatUtil
-import net.minecraft.client.gui.screen.DeathScreen
+import net.minecraft.client.gui.screens.DeathScreen
 
 object AutoRespawn : Module(
     name = "AutoRespawn",
@@ -14,12 +14,11 @@ object AutoRespawn : Module(
 ) {
 
     init {
-        safeEventListener<GuiScreenEvent.Display> {
+        safeEventListener<GuiScreenEvent.Displayed> {
             if (it.screen is DeathScreen) {
-                val pos = player.blockPos
+                val pos = player.blockPosition()
                 ChatUtil.sendMessage("You died at x ${pos.x} y ${pos.y} z ${pos.z}")
-                player.requestRespawn()
-                mc.setScreen(null)
+                player.respawn()
             }
         }
     }

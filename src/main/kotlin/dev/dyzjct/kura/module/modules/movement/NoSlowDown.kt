@@ -1,11 +1,12 @@
 package dev.dyzjct.kura.module.modules.movement
 
+import dev.dyzjct.kura.manager.HotbarManager.sendSlotPacket
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.util.extension.sendSequencedPacket
-import net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket
-import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket
-import net.minecraft.util.Hand
+import net.minecraft.network.protocol.game.ServerboundUseItemPacket
+import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket
+import net.minecraft.world.InteractionHand
 
 
 object NoSlowDown : Module(
@@ -19,23 +20,23 @@ object NoSlowDown : Module(
     init {
         onMotion {
             if (player.isUsingItem) {
-                if (!player.isRiding && !player.isSneaking) {
+                if (!player.isPassenger && !player.isShiftKeyDown) {
                     when (bypass.value) {
                         BypassMode.Strict -> {
-                            connection.sendPacket(UpdateSelectedSlotC2SPacket(player.inventory.selectedSlot))
+                            sendSlotPacket(player.inventory.selectedSlot)
                         }
 
                         BypassMode.Grim -> {
-                            if (player.getActiveHand() === Hand.OFF_HAND) {
-                                connection.sendPacket(UpdateSelectedSlotC2SPacket(player.inventory.selectedSlot % 8 + 1))
-                                connection.sendPacket(UpdateSelectedSlotC2SPacket(player.inventory.selectedSlot))
+                            if (player.usedItemHand === InteractionHand.OFF_HAND) {
+                                sendSlotPacket(player.inventory.selectedSlot % 8 + 1)
+                                sendSlotPacket(player.inventory.selectedSlot)
                             } else {
                                 sendSequencedPacket(world) { id ->
-                                    PlayerInteractItemC2SPacket(
-                                        Hand.OFF_HAND,
+                                    ServerboundUseItemPacket(
+                                        InteractionHand.OFF_HAND,
                                         id,
-                                        player.yaw,
-                                        player.pitch
+                                        player.yRot,
+                                        player.xRot
                                     )
                                 }
                             }

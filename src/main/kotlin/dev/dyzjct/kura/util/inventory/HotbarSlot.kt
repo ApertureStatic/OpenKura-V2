@@ -1,14 +1,14 @@
 package dev.dyzjct.kura.util.inventory
 
-import net.minecraft.screen.slot.Slot
+import net.minecraft.world.inventory.Slot
 
-class HotbarSlot(slot: Slot) : Slot(slot.inventory, slot.index, slot.x, slot.y) {
+class HotbarSlot(slot: Slot) : Slot(slot.container, slot.containerSlot, slot.x, slot.y) {
     init {
-        id = slot.id
+        index = slot.index
     }
 
-    val hotbarSlot = slot.id - 36
-    val allSlot = slot.id
+    val hotbarSlot = slot.index - 36
+    val allSlot = slot.index
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

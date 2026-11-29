@@ -4,19 +4,19 @@ import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.util.extension.fastFloor
 import dev.dyzjct.kura.util.extension.sq
 import dev.dyzjct.kura.util.interfaces.MinecraftWrapper
-import net.minecraft.block.Blocks
-import net.minecraft.entity.Entity
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Box
-import net.minecraft.util.math.Direction
-import net.minecraft.world.World
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.player.Player
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.AABB
+import net.minecraft.core.Direction
+import net.minecraft.world.level.Level
 
-fun World.getGroundPos(entity: Entity): BlockPos {
+fun Level.getGroundPos(entity: Entity): BlockPos {
     return getGroundPos(entity.boundingBox)
 }
 
-fun World.getGroundPos(boundingBox: Box): BlockPos {
+fun Level.getGroundPos(boundingBox: AABB): BlockPos {
     val center = boundingBox.center
 
     val cx = center.x.fastFloor()
@@ -26,7 +26,7 @@ fun World.getGroundPos(boundingBox: Box): BlockPos {
     var ry = Int.MIN_VALUE
     var rz = cz
 
-    val pos = BlockPos.Mutable()
+    val pos = BlockPos.MutableBlockPos()
 
     for (x in boundingBox.minX.fastFloor()..boundingBox.maxX.fastFloor()) {
         for (z in boundingBox.minZ.fastFloor()..boundingBox.maxZ.fastFloor()) {
@@ -35,7 +35,7 @@ fun World.getGroundPos(boundingBox: Box): BlockPos {
 
                 pos.set(x, y, z)
                 val box = this.getBlockState(pos).getCollisionShape(this, pos)
-                if ((!box.isEmpty && box.boundingBox != null) && (ry == Int.MIN_VALUE || y > ry || (x - cx).sq <= (rx - cx).sq && (z - cz).sq <= (rz - cz).sq)) {
+                if (!box.isEmpty && (ry == Int.MIN_VALUE || y > ry || (x - cx).sq <= (rx - cx).sq && (z - cz).sq <= (rz - cz).sq)) {
                     rx = x
                     ry = y
                     rz = z
@@ -47,18 +47,18 @@ fun World.getGroundPos(boundingBox: Box): BlockPos {
     return BlockPos(rx, if (ry == Int.MIN_VALUE) -999 else ry, rz)
 }
 
-inline fun World.canBreakBlock(pos: BlockPos): Boolean {
+inline fun Level.canBreakBlock(pos: BlockPos): Boolean {
     val blockState = this.getBlockState(pos)
-    return blockState.block == Blocks.AIR || blockState.getHardness(this, pos) != -1.0f
+    return blockState.block == Blocks.AIR || blockState.getDestroySpeed(this, pos) != -1.0f
 }
 
-fun World.isLiquid(pos: BlockPos): Boolean {
-    return this.getBlockState(pos).isLiquid
+fun Level.isLiquid(pos: BlockPos): Boolean {
+    return this.getBlockState(pos).liquid()
 }
 
 fun SafeClientEvent.hasNeighbor(pos: BlockPos): Boolean {
     return Direction.values().any {
-        !world.getBlockState(pos.offset(it)).isReplaceable
+        !world.getBlockState(pos.relative(it)).isReplaceable
     }
 }
 
@@ -67,16 +67,16 @@ fun SafeClientEvent.hasNeighbor(pos: BlockPos): Boolean {
  *
  * @return true playing is not colliding with [pos] and there is block below it
  */
-fun World.isPlaceable(pos: BlockPos, entity: Entity) =
+fun Level.isPlaceable(pos: BlockPos, entity: Entity) =
     this.getBlockState(pos).isReplaceable
-            && this.isSpaceEmpty(entity, Box(pos))
+            && this.noCollision(entity, AABB(pos))
 
-fun World.isPlaceable(pos: BlockPos, ignoreSelfCollide: Boolean = false) =
+fun Level.isPlaceable(pos: BlockPos, ignoreSelfCollide: Boolean = false) =
     this.getBlockState(pos).isReplaceable
-            && this.isSpaceEmpty(if (ignoreSelfCollide) MinecraftWrapper.player else null, Box(pos))
+            && this.noCollision(if (ignoreSelfCollide) MinecraftWrapper.player else null, AABB(pos))
 
-fun World.noCollision(pos: BlockPos) = this.isSpaceEmpty(MinecraftWrapper.player, Box(pos))
+fun Level.noCollision(pos: BlockPos) = this.noCollision(MinecraftWrapper.player, AABB(pos))
 
-fun World.noCollision(box: Box) = this.isSpaceEmpty(MinecraftWrapper.player, box)
+fun Level.noCollision(box: AABB) = this.noCollision(MinecraftWrapper.player, box)
 
-fun World.noCollision(target: PlayerEntity, pos: BlockPos) = this.isSpaceEmpty(target, Box(pos))
+fun Level.noCollision(target: Player, pos: BlockPos) = this.noCollision(target, AABB(pos))

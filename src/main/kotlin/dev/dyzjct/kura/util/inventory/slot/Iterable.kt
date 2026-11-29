@@ -1,26 +1,26 @@
 package dev.dyzjct.kura.util.inventory.slot
 
 import dev.dyzjct.kura.util.inventory.id
-import net.minecraft.block.Block
-import net.minecraft.item.BlockItem
-import net.minecraft.item.Item
-import net.minecraft.item.ItemStack
-import net.minecraft.screen.slot.Slot
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.item.BlockItem
+import net.minecraft.world.item.Item
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.inventory.Slot
 import java.util.function.Predicate
 
 fun Iterable<Slot>.hasItem(item: Item, predicate: Predicate<ItemStack>) =
     any { slot ->
-        slot.stack.let { it.item == item && predicate.test(it) }
+        slot.item.let { it.item == item && predicate.test(it) }
     }
 
 inline fun <reified I : Item> Iterable<Slot>.hasItem() =
     any {
-        it.stack.item is I
+        it.item.item is I
     }
 
 fun Iterable<Slot>.hasItem(item: Item) =
     any {
-        it.stack.item == item
+        it.item.item == item
     }
 
 inline fun <reified B : Block> Iterable<Slot>.countBlock(predicate: Predicate<ItemStack>? = null) =
@@ -50,7 +50,7 @@ fun Iterable<Slot>.countID(itemID: Int, predicate: Predicate<ItemStack>? = null)
 
 fun Iterable<Slot>.countByStack(predicate: Predicate<ItemStack>? = null) =
     sumOf { slot ->
-        slot.stack.let { if (predicate == null || predicate.test(it)) it.count else 0 }
+        slot.item.let { if (predicate == null || predicate.test(it)) it.count else 0 }
     }
 
 fun <T : Slot> Iterable<T>.firstEmpty() =
@@ -85,7 +85,7 @@ fun <T : Slot> Iterable<T>.firstID(itemID: Int, predicate: Predicate<ItemStack>?
 
 fun <T : Slot> Iterable<T>.firstByStack(predicate: Predicate<ItemStack>? = null): T? =
     firstOrNull {
-        predicate == null || predicate.test(it.stack)
+        predicate == null || predicate.test(it.item)
     }
 
 inline fun <reified B : Block, T : Slot> Iterable<T>.filterByBlock(predicate: Predicate<ItemStack>? = null) =
@@ -115,5 +115,5 @@ fun <T : Slot> Iterable<T>.filterByID(itemID: Int, predicate: Predicate<ItemStac
 
 fun <T : Slot> Iterable<T>.filterByStack(predicate: Predicate<ItemStack>? = null) =
     filter {
-        predicate == null || predicate.test(it.stack)
+        predicate == null || predicate.test(it.item)
     }

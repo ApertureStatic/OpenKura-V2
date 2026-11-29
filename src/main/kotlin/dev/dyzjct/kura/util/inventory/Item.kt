@@ -1,65 +1,78 @@
 package dev.dyzjct.kura.util.inventory
 
 import dev.dyzjct.kura.util.extension.fastCeil
-import net.minecraft.block.Block
-import net.minecraft.component.DataComponentTypes
-import net.minecraft.enchantment.Enchantment
-import net.minecraft.enchantment.EnchantmentHelper
-import net.minecraft.enchantment.Enchantments
-import net.minecraft.item.*
-import net.minecraft.registry.RegistryKey
+import net.minecraft.world.level.block.Block
+import net.minecraft.core.component.DataComponents
+import net.minecraft.world.item.enchantment.Enchantment
+import net.minecraft.world.item.enchantment.Enchantments
+import net.minecraft.world.item.*
+import net.minecraft.core.Holder
+import net.minecraft.resources.ResourceKey
+import net.minecraft.tags.ItemTags
+import net.minecraft.world.entity.EquipmentSlot
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.ai.attributes.Attribute
+import net.minecraft.world.entity.ai.attributes.Attributes
+import net.minecraft.world.item.component.ItemAttributeModifiers
 
 val ItemStack.originalName: String get() = item.getName(this).toString()
 
-val Item.id get() = Item.getRawId(this)
+val Item.id get() = Item.getId(this)
 
-val Item.block: Block get() = Block.getBlockFromItem(this)
+val Item.block: Block get() = Block.byItem(this)
 
-val Item.isWeapon get() = this is SwordItem || this is AxeItem
+val Item.isSword: Boolean get() = builtInRegistryHolder().`is`(ItemTags.SWORDS)
+
+val Item.isWeapon: Boolean get() = isSword || builtInRegistryHolder().`is`(ItemTags.AXES)
 
 val Item.isTool: Boolean
-    get() = this is ToolItem
-            || this is SwordItem
-            || this is HoeItem
-            || this is ShearsItem
+    get() = isSword || components().has(DataComponents.TOOL) || this === Items.SHEARS
+
+val LivingEntity.armorItems: List<ItemStack>
+    get() = listOf(EquipmentSlot.FEET, EquipmentSlot.LEGS, EquipmentSlot.CHEST, EquipmentSlot.HEAD).map(::getItemBySlot)
+
+val ItemStack.armorSlot: EquipmentSlot?
+    get() = get(DataComponents.EQUIPPABLE)?.slot()?.takeIf { it.isArmor && armorAttribute(Attributes.ARMOR, it) > 0.0 }
+
+val ItemStack.armorProtection: Double
+    get() = armorSlot?.let { armorAttribute(Attributes.ARMOR, it) } ?: 0.0
+
+val ItemStack.armorToughness: Double
+    get() = armorSlot?.let { armorAttribute(Attributes.ARMOR_TOUGHNESS, it) } ?: 0.0
+
+private fun ItemStack.armorAttribute(attribute: Holder<Attribute>, slot: EquipmentSlot): Double =
+    getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY).compute(attribute, 0.0, slot)
 
 val Item.foodValue: Int
     get() {
-        val foodComponent = this.components.get(DataComponentTypes.FOOD) ?: return 0
-        return foodComponent.nutrition
+        val foodComponent = components().get(DataComponents.FOOD) ?: return 0
+        return foodComponent.nutrition()
     }
 
 val Item.saturation: Float
     get() {
-        val foodComponent = this.components.get(DataComponentTypes.FOOD) ?: return 0f
-        return foodComponent.saturation * foodValue * 2f
+        val foodComponent = components().get(DataComponents.FOOD) ?: return 0f
+        return foodComponent.saturation()
     }
 
 val ItemStack.attackDamage: Float
     get() {
-        val item = this.item
-        val baseDamage = item.baseAttackDamage
+        val baseDamage = getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY)
+            .compute(Attributes.ATTACK_DAMAGE, 1.0, EquipmentSlot.MAINHAND).toFloat()
         val sharpnessLevel = this.getEnchantmentLevel(Enchantments.SHARPNESS)
         return baseDamage + if (sharpnessLevel > 0) sharpnessLevel * 0.5f + 0.5f else 0.0f
     }
 
-val Item.baseAttackDamage: Float
-    get() = when (this) {
-        is SwordItem -> this.material.attackDamage + 4.0f
-        is ToolItem -> this.material.attackDamage + 1.0f
-        else -> 1.0f
-    }
-
 val ItemStack.durability: Int
-    get() = this.maxDamage - this.damage
+    get() = this.maxDamage - this.damageValue
 
 val ItemStack.duraPercentage: Int
     get() = (this.durability * 100.0f / this.maxDamage.toFloat()).fastCeil()
 
-fun ItemStack.getEnchantmentLevel(key: RegistryKey<Enchantment>): Int {
-    val enchants = EnchantmentHelper.getEnchantments(this)
-    for (entry in enchants.enchantmentEntries) {
-        if (entry.key.matchesKey(key)) {
+fun ItemStack.getEnchantmentLevel(key: ResourceKey<Enchantment>): Int {
+    val enchants = this.enchantments
+    for (entry in enchants.entrySet()) {
+        if (entry.key.`is`(key)) {
             return entry.intValue
         }
     }

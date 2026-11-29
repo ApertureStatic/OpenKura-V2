@@ -5,7 +5,7 @@ import dev.dyzjct.kura.manager.BlockFinderManager
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.system.render.graphic.Render3DEngine
-import net.minecraft.block.Blocks
+import net.minecraft.world.level.block.Blocks
 import java.awt.Color
 
 object Xray : Module(

@@ -1,28 +1,29 @@
 package dev.dyzjct.kura.util.world
 
+import dev.dyzjct.kura.util.world.isStrictDirection as checkStrictDirection
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.module.modules.client.CombatSystem
 import dev.dyzjct.kura.module.modules.player.PacketMine
 import dev.dyzjct.kura.util.entity.EntityUtils.boxCheck
-import dev.dyzjct.kura.util.entity.EntityUtils.eyePosition
 import dev.dyzjct.kura.util.extension.fastCeil
 import dev.dyzjct.kura.util.inventory.getEnchantmentLevel
 import dev.dyzjct.kura.util.inventory.isTool
-import dev.dyzjct.kura.util.inventory.slot.allSlots
 import dev.dyzjct.kura.util.inventory.slot.hotbarSlots
-import net.minecraft.block.BlockState
-import net.minecraft.block.Blocks
-import net.minecraft.block.FireBlock
-import net.minecraft.enchantment.Enchantments
-import net.minecraft.entity.Entity
-import net.minecraft.item.ItemStack
-import net.minecraft.item.Items
-import net.minecraft.util.hit.HitResult
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Box
-import net.minecraft.util.math.Direction
-import net.minecraft.util.math.Vec3d
-import net.minecraft.world.RaycastContext
+import dev.dyzjct.kura.util.inventory.slot.currentHotbarSlot
+import dev.dyzjct.kura.util.inventory.slot.playerScreenHandlerSlots
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.FireBlock
+import net.minecraft.world.item.enchantment.Enchantments
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import net.minecraft.world.phys.HitResult
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.AABB
+import net.minecraft.core.Direction
+import net.minecraft.world.phys.Vec3
+import net.minecraft.world.level.ClipContext
 
 typealias BlockUtils = BlockUtil
 
@@ -32,23 +33,14 @@ object BlockUtil {
     }
 
     fun SafeClientEvent.getNeighbor(pos: BlockPos): EasyBlock? {
-        for (side in Direction.entries) {
-            val offsetPos = pos.offset(side)
-            val oppositeSide = side.opposite
-
-            if (CombatSystem.strictDirection && !getVisibleSides(offsetPos, true).contains(oppositeSide)) continue
-            if (world.getBlockState(offsetPos).isReplaceable) continue
-
-            return EasyBlock(offsetPos, oppositeSide ?: Direction.UP)
-        }
-
-        return null
+        val hit = getPlacementHit(pos) ?: return null
+        return EasyBlock(hit.blockPos, hit.direction)
     }
 
     fun SafeClientEvent.getAnchorBlock(pos: BlockPos, strictDirection: Boolean): AnchorBlock? {
         val click = getMiningSide(pos)
         for (side in Direction.entries) {
-            val offsetPos = pos.offset(side)
+            val offsetPos = pos.relative(side)
             val oppositeSide = side.opposite
             if (strictDirection && !getVisibleSides(offsetPos, true).contains(oppositeSide)) continue
             if (world.getBlockState(offsetPos).isReplaceable) continue
@@ -60,11 +52,11 @@ object BlockUtil {
     }
 
     @JvmStatic
-    fun SafeClientEvent.calcBreakTime(pos: BlockPos, inventory: Boolean): Float {
+    fun SafeClientEvent.calcBreakTime(pos: BlockPos, inventory: Boolean, currentSlotOnly: Boolean = false): Float {
         val blockState = world.getBlockState(pos)
 
-        val hardness = blockState.getHardness(mc.world, pos)
-        val breakSpeed = getBreakSpeed(blockState, inventory)
+        val hardness = blockState.getDestroySpeed(world, pos)
+        val breakSpeed = getBreakSpeed(blockState, inventory, currentSlotOnly)
 
         if (breakSpeed == -1.0f) {
             return -1f
@@ -76,15 +68,24 @@ object BlockUtil {
     }
 
     @JvmStatic
-    fun SafeClientEvent.getBreakSpeed(blockState: BlockState, inventory: Boolean = false): Float {
+    fun SafeClientEvent.getBreakSpeed(
+        blockState: BlockState,
+        inventory: Boolean = false,
+        currentSlotOnly: Boolean = false
+    ): Float {
         var maxSpeed = 1.0f
-        for (slot in if (inventory) player.allSlots else player.hotbarSlots) {
-            val stack = slot.stack
+        val slots = when {
+            currentSlotOnly -> listOf(player.currentHotbarSlot)
+            inventory -> player.playerScreenHandlerSlots
+            else -> player.hotbarSlots
+        }
+        for (slot in slots) {
+            val stack = slot.item
 
             if (stack.isEmpty || !stack.item.isTool) {
                 continue
             } else {
-                var speed = stack.getMiningSpeedMultiplier(blockState)
+                var speed = stack.getDestroySpeed(blockState)
 
                 if (speed <= 1.0f) {
                     continue
@@ -107,7 +108,7 @@ object BlockUtil {
     @JvmStatic
     fun SafeClientEvent.getBreakSpeedObi(blockState: BlockState): Float {
         var maxSpeed = 1.0f
-        var speed = ItemStack(Items.DIAMOND_PICKAXE).getMiningSpeedMultiplier(blockState)
+        var speed = ItemStack(Items.DIAMOND_PICKAXE).getDestroySpeed(blockState)
         speed += 5 * 5 + 1.0f
         if (speed > maxSpeed) {
             maxSpeed = speed
@@ -118,83 +119,83 @@ object BlockUtil {
     fun SafeClientEvent.checkNearBlocksExtended(blockPos: BlockPos): BlockPosWithFacing? {
         var ret = checkNearBlocks(blockPos)
         if (ret != null) return ret
-        ret = checkNearBlocks(blockPos.add(-1, 0, 0))
+        ret = checkNearBlocks(blockPos.offset(-1, 0, 0))
         if (ret != null) return ret
-        ret = checkNearBlocks(blockPos.add(1, 0, 0))
+        ret = checkNearBlocks(blockPos.offset(1, 0, 0))
         if (ret != null) return ret
-        ret = checkNearBlocks(blockPos.add(0, 0, 1))
+        ret = checkNearBlocks(blockPos.offset(0, 0, 1))
         if (ret != null) return ret
-        ret = checkNearBlocks(blockPos.add(0, 0, -1))
+        ret = checkNearBlocks(blockPos.offset(0, 0, -1))
         if (ret != null) return ret
-        ret = checkNearBlocks(blockPos.add(-2, 0, 0))
+        ret = checkNearBlocks(blockPos.offset(-2, 0, 0))
         if (ret != null) return ret
-        ret = checkNearBlocks(blockPos.add(2, 0, 0))
+        ret = checkNearBlocks(blockPos.offset(2, 0, 0))
         if (ret != null) return ret
-        ret = checkNearBlocks(blockPos.add(0, 0, 2))
+        ret = checkNearBlocks(blockPos.offset(0, 0, 2))
         if (ret != null) return ret
-        ret = checkNearBlocks(blockPos.add(0, 0, -2))
+        ret = checkNearBlocks(blockPos.offset(0, 0, -2))
         if (ret != null) return ret
-        ret = checkNearBlocks(blockPos.add(0, -1, 0))
-        val blockPos2 = blockPos.down()
+        ret = checkNearBlocks(blockPos.offset(0, -1, 0))
+        val blockPos2 = blockPos.below()
         if (ret != null) return ret
-        ret = checkNearBlocks(blockPos2.add(1, 0, 0))
+        ret = checkNearBlocks(blockPos2.offset(1, 0, 0))
         if (ret != null) return ret
-        ret = checkNearBlocks(blockPos2.add(-1, 0, 0))
+        ret = checkNearBlocks(blockPos2.offset(-1, 0, 0))
         if (ret != null) return ret
-        ret = checkNearBlocks(blockPos2.add(0, 0, 1))
-        val blockPos3 = blockPos2.down()
+        ret = checkNearBlocks(blockPos2.offset(0, 0, 1))
+        val blockPos3 = blockPos2.below()
         if (ret != null) return ret
-        ret = checkNearBlocks(blockPos3.add(1, 0, 0))
+        ret = checkNearBlocks(blockPos3.offset(1, 0, 0))
         if (ret != null) return ret
-        ret = checkNearBlocks(blockPos3.add(-1, 0, 0))
+        ret = checkNearBlocks(blockPos3.offset(-1, 0, 0))
         if (ret != null) return ret
-        ret = checkNearBlocks(blockPos3.add(0, 0, 1))
-        return ret ?: checkNearBlocks(blockPos3.add(0, 0, -1))
+        ret = checkNearBlocks(blockPos3.offset(0, 0, 1))
+        return ret ?: checkNearBlocks(blockPos3.offset(0, 0, -1))
     }
 
     private fun SafeClientEvent.checkNearBlocks(blockPos: BlockPos): BlockPosWithFacing? {
-        if (world.getBlockState(blockPos.add(0, -1, 0)).isSolid && boxCheck(
-                Box(
-                    blockPos.add(
+        if (world.getBlockState(blockPos.offset(0, -1, 0)).isSolid && boxCheck(
+                AABB(
+                    blockPos.offset(
                         0,
                         -1,
                         0
                     )
                 )
-            ) && blockPos.add(0, -1, -1) != PacketMine.blockData?.blockPos
+            ) && blockPos.offset(0, -1, -1) != PacketMine.blockData?.blockPos
         ) return BlockPosWithFacing(
-            blockPos.add(
+            blockPos.offset(
                 0, -1, 0
             ), Direction.UP
-        ) else if (world.getBlockState(blockPos.add(-1, 0, 0)).isSolid && boxCheck(
-                Box(
-                    blockPos.add(
+        ) else if (world.getBlockState(blockPos.offset(-1, 0, 0)).isSolid && boxCheck(
+                AABB(
+                    blockPos.offset(
                         -1,
                         0,
                         0
                     )
                 )
-            ) && blockPos.add(-1, 0, 0) != PacketMine.blockData?.blockPos
+            ) && blockPos.offset(-1, 0, 0) != PacketMine.blockData?.blockPos
         ) return BlockPosWithFacing(
-            blockPos.add(
+            blockPos.offset(
                 -1, 0, 0
             ), Direction.EAST
         ) else if (world.getBlockState(
-                blockPos.add(
+                blockPos.offset(
                     1, 0, 0
                 )
-            ).isSolid && boxCheck(Box(blockPos.add(1, 0, 0))) && blockPos.add(1, 0, 0) != PacketMine.blockData?.blockPos
-        ) return BlockPosWithFacing(blockPos.add(1, 0, 0), Direction.WEST) else if (world.getBlockState(
-                blockPos.add(0, 0, 1)
-            ).isSolid && boxCheck(Box(blockPos.add(0, 0, 1))) && blockPos.add(0, 0, 1) != PacketMine.blockData?.blockPos
-        ) return BlockPosWithFacing(blockPos.add(0, 0, 1), Direction.NORTH) else if (world.getBlockState(
-                blockPos.add(0, 0, -1)
-            ).isSolid && boxCheck(Box(blockPos.add(0, 0, -1))) && blockPos.add(
+            ).isSolid && boxCheck(AABB(blockPos.offset(1, 0, 0))) && blockPos.offset(1, 0, 0) != PacketMine.blockData?.blockPos
+        ) return BlockPosWithFacing(blockPos.offset(1, 0, 0), Direction.WEST) else if (world.getBlockState(
+                blockPos.offset(0, 0, 1)
+            ).isSolid && boxCheck(AABB(blockPos.offset(0, 0, 1))) && blockPos.offset(0, 0, 1) != PacketMine.blockData?.blockPos
+        ) return BlockPosWithFacing(blockPos.offset(0, 0, 1), Direction.NORTH) else if (world.getBlockState(
+                blockPos.offset(0, 0, -1)
+            ).isSolid && boxCheck(AABB(blockPos.offset(0, 0, -1))) && blockPos.offset(
                 0,
                 0,
                 -1
             ) != PacketMine.blockData?.blockPos
-        ) return BlockPosWithFacing(blockPos.add(0, 0, -1), Direction.SOUTH)
+        ) return BlockPosWithFacing(blockPos.offset(0, 0, -1), Direction.SOUTH)
         return null
     }
 
@@ -214,28 +215,28 @@ object BlockUtil {
         return when (blockState.block) {
             Blocks.AIR -> air
             is FireBlock -> false
-            else -> blockState.getHardness(world, pos) != -1.0f && !blackListBlocks.contains(blockState.block)
+            else -> blockState.getDestroySpeed(world, pos) != -1.0f && !blackListBlocks.contains(blockState.block)
         }
     }
 
     fun SafeClientEvent.canSee(x: Double, y: Double, z: Double): Boolean {
         return runCatching {
-            val playerPos = player.pos.add(0.0, player.standingEyeHeight.toDouble(), 0.0)
-            val entityPos = Vec3d(x, y, z)
+            val playerPos = player.position().add(0.0, player.eyeHeight.toDouble(), 0.0)
+            val entityPos = Vec3(x, y, z)
 
-            val canSeeFeet = world.raycast(
-                RaycastContext(
-                    playerPos, entityPos, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, player
+            val canSeeFeet = world.clip(
+                ClipContext(
+                    playerPos, entityPos, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player
                 )
             ).type === HitResult.Type.MISS
 
-            val canSeeEyes = world.raycast(
-                RaycastContext(
+            val canSeeEyes = world.clip(
+                ClipContext(
                     playerPos,
                     entityPos,
-                    RaycastContext.ShapeType.COLLIDER,
-                    RaycastContext.FluidHandling.NONE,
-                    mc.player
+                    ClipContext.Block.COLLIDER,
+                    ClipContext.Fluid.NONE,
+                    player
                 )
             ).type === HitResult.Type.MISS
 
@@ -245,22 +246,22 @@ object BlockUtil {
 
     fun SafeClientEvent.canSeeEntity(entity: Entity): Boolean {
         return runCatching {
-            val playerPos = player.pos.add(0.0, player.standingEyeHeight.toDouble(), 0.0)
-            val entityPos = entity.pos.add(0.0, entity.standingEyeHeight.toDouble(), 0.0)
+            val playerPos = player.position().add(0.0, player.eyeHeight.toDouble(), 0.0)
+            val entityPos = entity.position().add(0.0, entity.eyeHeight.toDouble(), 0.0)
 
-            val canSeeFeet = world.raycast(
-                RaycastContext(
-                    playerPos, entityPos, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, player
+            val canSeeFeet = world.clip(
+                ClipContext(
+                    playerPos, entityPos, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player
                 )
             ).type === HitResult.Type.MISS
 
-            val canSeeEyes = world.raycast(
-                RaycastContext(
+            val canSeeEyes = world.clip(
+                ClipContext(
                     playerPos,
                     entityPos,
-                    RaycastContext.ShapeType.COLLIDER,
-                    RaycastContext.FluidHandling.NONE,
-                    mc.player
+                    ClipContext.Block.COLLIDER,
+                    ClipContext.Fluid.NONE,
+                    player
                 )
             ).type === HitResult.Type.MISS
 
@@ -275,21 +276,8 @@ object BlockUtil {
         return null
     }
 
-    fun SafeClientEvent.isStrictDirection(pos: BlockPos, side: Direction): Boolean {
-        if (player.blockY - pos.y >= 0 && side == Direction.DOWN) return false
-
-        if (side == Direction.UP && pos.y > player.eyePos.getY()) {
-            return false
-        }
-
-        val eyePos: Vec3d = player.eyePosition
-        val blockCenter = pos.toCenterPos()
-        val validAxis = ArrayList<Direction>()
-        validAxis.addAll(checkAxis(eyePos.x - blockCenter.x, Direction.WEST, Direction.EAST, false))
-        validAxis.addAll(checkAxis(eyePos.y - blockCenter.y, Direction.DOWN, Direction.UP, true))
-        validAxis.addAll(checkAxis(eyePos.z - blockCenter.z, Direction.NORTH, Direction.SOUTH, false))
-        return validAxis.contains(side)
-    }
+    fun SafeClientEvent.isStrictDirection(pos: BlockPos, side: Direction): Boolean =
+        checkStrictDirection(pos, side)
 
     data class BlockPosWithFacing(val position: BlockPos, val facing: Direction)
 

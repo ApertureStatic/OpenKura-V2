@@ -5,8 +5,8 @@ import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.util.animation.BlockEasingRender
 import dev.dyzjct.kura.util.animation.Easing
 import dev.dyzjct.kura.util.graphics.ESPRenderer
-import net.minecraft.util.hit.BlockHitResult
-import net.minecraft.util.math.BlockPos
+import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.core.BlockPos
 import dev.dyzjct.kura.util.math.scale
 import dev.dyzjct.kura.util.math.toBox
 import dev.dyzjct.kura.module.modules.misc.AirPlace
@@ -20,20 +20,20 @@ object BlockHighlight : Module(name = "BlockHighlight", category = Category.REND
 
     private var blockRenderSmooth = BlockEasingRender(movingLength.toFloat(), fadeLength.toFloat())
     private var startTime = 0L
-    private var lastUpdatePos = BlockPos.ORIGIN
+    private var lastUpdatePos = BlockPos.ZERO
     private var first = false
 
     init {
 
         onRender3D { event ->
-            val blockPos = (mc.crosshairTarget as? BlockHitResult)?.blockPos ?: kotlin.run {
+            val blockPos = (mc.hitResult as? BlockHitResult)?.blockPos ?: kotlin.run {
                 if (!first) {
                     startTime = System.currentTimeMillis()
                     first = true
                 }
                 return@onRender3D
             }
-            val isAir = world.isAir(blockPos)
+            val isAir = world.isEmptyBlock(blockPos)
 
             if (!isAir && AirPlace.isDisabled) {
                 if (first) {

@@ -1,31 +1,29 @@
 package dev.dyzjct.kura.module.modules.crystal
 
-import dev.dyzjct.kura.util.interfaces.Wrapper.minecraft
-import dev.dyzjct.kura.util.world.getBlock
+import dev.dyzjct.kura.util.inventory.armorItems
+import dev.dyzjct.kura.util.inventory.armorSlot
+import net.minecraft.world.entity.EquipmentSlot
+import dev.dyzjct.kura.util.math.DamageCalculator.getExposure
+import dev.dyzjct.kura.util.math.toVec3dCenter
 import dev.dyzjct.kura.util.combat.CrystalUtils
 import dev.dyzjct.kura.util.world.FastRayTraceAction
 import dev.dyzjct.kura.util.world.fastRaytrace
 import dev.dyzjct.kura.event.eventbus.AlwaysListening
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
-import dev.dyzjct.kura.mixins.IExplosion
 import dev.dyzjct.kura.util.extension.fastFloor
-import net.minecraft.block.BlockState
-import net.minecraft.block.Blocks
-import net.minecraft.enchantment.EnchantmentHelper
-import net.minecraft.enchantment.Enchantments
-import net.minecraft.entity.DamageUtil
-import net.minecraft.entity.LivingEntity
-import net.minecraft.entity.attribute.EntityAttributes
-import net.minecraft.entity.effect.StatusEffects
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.item.ArmorItem
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Box
-import net.minecraft.util.math.MathHelper
-import net.minecraft.util.math.Vec3d
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.item.enchantment.Enchantments
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.ai.attributes.Attributes
+import net.minecraft.world.effect.MobEffects
+import net.minecraft.world.entity.player.Player
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.AABB
+import net.minecraft.util.Mth
+import net.minecraft.world.phys.Vec3
 import net.minecraft.world.Difficulty
-import net.minecraft.world.World
-import net.minecraft.world.explosion.Explosion
+import net.minecraft.world.level.BlockGetter
 import java.util.*
 import kotlin.math.floor
 import kotlin.math.max
@@ -34,49 +32,65 @@ import kotlin.math.min
 object CrystalDamageCalculator : AlwaysListening {
     val reductionMap: MutableMap<LivingEntity, DamageReduction> = Collections.synchronizedMap(WeakHashMap())
 
-    private var explosion =
-        Explosion(minecraft.world, null, 0.0, 0.0, 0.0, 6f, false, Explosion.DestructionType.DESTROY)
-
-    class DamageReduction(var entity: LivingEntity) {
-        private val armorValue: Float = entity.armor.toFloat()
-        private val toughness =
-            entity.getAttributeInstance(EntityAttributes.GENERIC_ARMOR_TOUGHNESS)?.value?.toFloat() ?: 1f
-        private val resistance: Float
+    class DamageReduction(
+        private val armorValue: Float,
+        private val toughness: Float,
+        private val resistance: Float,
         private val blastReduction: Float
+    ) {
+        constructor(entity: LivingEntity) : this(
+            entity.armorValue.toFloat(),
+            entity.getAttribute(Attributes.ARMOR_TOUGHNESS)?.value?.toFloat() ?: 1f,
+            entity.getEffect(MobEffects.RESISTANCE)?.let { max(1f - (it.amplifier + 1) * 0.2f, 0f) } ?: 1f,
+            1f - min(calcTotalEPF(entity), 20) / 25f
+        )
 
-        init {
-            val potionEffect = entity.getStatusEffect(StatusEffects.RESISTANCE)
-            resistance = if (potionEffect != null) max(1.0f - (potionEffect.amplifier + 1) * 0.2f, 0.0f) else 1.0f
-            blastReduction = 1.0f - min(calcTotalEPF(entity), 20) / 25.0f
+        fun calcReductionDamage(damage: Float, afterTotem: Boolean = false): Float {
+            val f = 2.0f + toughness / 4.0f
+            val g = Mth.clamp(armorValue - damage / f, armorValue * 0.2f, 20.0f)
+            val damageLeft = damage * (1.0f - g / 25.0f)
+            return damageLeft * (if (afterTotem) 1f else resistance) * blastReduction
         }
 
-        fun calcReductionDamage(damage: Float): Float {
-            val f = 2.0f + toughness / 4.0f
-            val g = MathHelper.clamp(armorValue - damage / f, armorValue * 0.2f, 20.0f)
-            val damageLeft = damage * (1.0f - g / 25.0f)
-            return damageLeft * resistance * blastReduction
+        fun calcOverrideDamage(damage: Float, lastDamage: Float, cooldown: Int, afterTotem: Boolean = false): Float {
+            val effective = if (cooldown > 10) max(damage - lastDamage, 0f) else damage
+            return calcReductionDamage(effective, afterTotem)
+        }
+
+        fun calcTotemFollowup(
+            firstMin: Float, firstMax: Float, secondMin: Float,
+            health: Float, absorption: Float, margin: Float
+        ): Float {
+            if (!firstMin.isFinite() || !firstMax.isFinite() || !secondMin.isFinite()
+                || !health.isFinite() || !absorption.isFinite() || !margin.isFinite()
+                || firstMin < 0f || firstMax < firstMin || health <= 0f || absorption < 0f || margin < 0f
+            ) return 0f
+            if (calcReductionDamage(firstMin) < health + absorption + margin) return 0f
+            val followup = calcOverrideDamage(secondMin, firstMax, 20, true)
+            // Totem: 1 health + 8 absorption; allow the first regeneration tick as well.
+            return followup.takeIf { it >= 10f + margin } ?: 0f
         }
     }
 
     private fun calcTotalEPF(entity: LivingEntity): Int {
         var epf = 0
         for (itemStack in entity.armorItems) {
-            when (AutoCrystal.damageMode.value) {
-                AutoCrystal.DamageMode.Auto -> {
-                    val enchantments = EnchantmentHelper.getEnchantments(itemStack)
-                    for (entry in enchantments.enchantmentEntries) {
+            when (AutoCrystalLite.damageMode.value) {
+                AutoCrystalLite.DamageMode.Auto -> {
+                    val enchantments = itemStack.enchantments
+                    for (entry in enchantments.entrySet()) {
                         val level = entry.intValue
-                        if (entry.key.matchesKey(Enchantments.PROTECTION)) {
+                        if (entry.key.`is`(Enchantments.PROTECTION)) {
                             epf += level
-                        } else if (entry.key.matchesKey(Enchantments.BLAST_PROTECTION)) {
+                        } else if (entry.key.`is`(Enchantments.BLAST_PROTECTION)) {
                             epf += level * 2
                         }
                     }
                 }
 
-                AutoCrystal.DamageMode.PPBP -> {
-                    if (itemStack.item is ArmorItem) {
-                        epf += if ((itemStack.item as ArmorItem).type == ArmorItem.Type.LEGGINGS) {
+                AutoCrystalLite.DamageMode.PPBP -> {
+                    if (itemStack.armorSlot != null) {
+                        epf += if (itemStack.armorSlot == EquipmentSlot.LEGS) {
                             4 * 2
                         } else {
                             4
@@ -84,7 +98,7 @@ object CrystalDamageCalculator : AlwaysListening {
                     }
                 }
 
-                AutoCrystal.DamageMode.BBBB -> {
+                AutoCrystalLite.DamageMode.BBBB -> {
                     epf += 4 * 2
                 }
             }
@@ -97,118 +111,130 @@ object CrystalDamageCalculator : AlwaysListening {
 
     fun SafeClientEvent.calcDamage(
         entity: LivingEntity,
-        entityPos: Vec3d,
-        entityBox: Box,
+        entityPos: Vec3,
+        entityBox: AABB,
         crystalX: Double,
         crystalY: Double,
         crystalZ: Double,
-        mutableBlockPos: BlockPos.Mutable,
-        isCrystal: Boolean = false
-    ): Float {
-        val isPlayer = entity is PlayerEntity
-        if (isPlayer && world.difficulty == Difficulty.PEACEFUL) return 0.0f
-        var damage: Float
+        mutableBlockPos: BlockPos.MutableBlockPos,
+        isCrystal: Boolean = false,
+        states: Map<BlockPos, BlockState> = emptyMap()
+    ): Float = calcReductionDamage(
+        entity, calcBaseDamage(entity, entityPos, entityBox, crystalX, crystalY, crystalZ, mutableBlockPos, isCrystal, states)
+    )
 
-        damage = if (isPlayer
-            && crystalY - entityPos.y > 1.5652173822904127
-            && if (isCrystal) {
-                isResistant(
-                    world.getBlockState(
-                        mutableBlockPos.set(
-                            crystalX.fastFloor(),
-                            crystalY.fastFloor() - 1,
-                            crystalZ.fastFloor()
-                        )
-                    )
-                )
-            } else {
-                CrystalUtils.isResistant(
-                    world.getBlockState(
-                        mutableBlockPos.set(
-                            crystalX.fastFloor(),
-                            crystalY.fastFloor() - 1,
-                            crystalZ.fastFloor()
-                        )
-                    )
-                )
-            }
-        ) {
+    fun SafeClientEvent.calcBaseDamage(
+        entity: LivingEntity,
+        entityPos: Vec3,
+        entityBox: AABB,
+        crystalX: Double,
+        crystalY: Double,
+        crystalZ: Double,
+        mutableBlockPos: BlockPos.MutableBlockPos,
+        isCrystal: Boolean = false,
+        states: Map<BlockPos, BlockState> = emptyMap()
+    ): Float = world.calcBaseDamage(
+        world.difficulty, entity is Player, entityPos, entityBox, crystalX, crystalY, crystalZ, mutableBlockPos, isCrystal, states
+    )
+
+    internal fun BlockGetter.calcBaseDamage(
+        difficulty: Difficulty,
+        isPlayer: Boolean,
+        entityPos: Vec3,
+        entityBox: AABB,
+        crystalX: Double,
+        crystalY: Double,
+        crystalZ: Double,
+        mutableBlockPos: BlockPos.MutableBlockPos,
+        isCrystal: Boolean,
+        states: Map<BlockPos, BlockState>
+    ): Float {
+        if (isPlayer && difficulty == Difficulty.PEACEFUL) return 0.0f
+
+        val base = mutableBlockPos.set(crystalX.fastFloor(), crystalY.fastFloor() - 1, crystalZ.fastFloor())
+        val baseState = states[base] ?: getBlockState(base)
+        val raw = if (isPlayer && crystalY - entityPos.y > 1.5652173822904127
+            && if (isCrystal) isResistant(baseState) else CrystalUtils.isResistant(baseState)) {
             1.0f
         } else {
-            calcRawDamage(entityPos, entityBox, crystalX, crystalY, crystalZ, mutableBlockPos)
+            calcRawDamage(entityPos, entityBox, crystalX, crystalY, crystalZ, mutableBlockPos, isCrystal, states)
         }
+        var damage = floor(raw)
 
-        if (isPlayer) damage = calcDifficultyDamage(world, damage)
-        return calcReductionDamage(entity, damage, Vec3d(crystalX, crystalY, crystalZ))
+        if (isPlayer) damage = calcDifficultyDamage(difficulty, damage)
+        return damage
     }
 
-    private fun SafeClientEvent.calcRawDamage(
-        entityPos: Vec3d,
-        entityBox: Box,
+    private fun BlockGetter.calcRawDamage(
+        entityPos: Vec3,
+        entityBox: AABB,
         posX: Double,
         posY: Double,
         posZ: Double,
-        mutableBlockPos: BlockPos.Mutable
+        mutableBlockPos: BlockPos.MutableBlockPos,
+        isCrystal: Boolean,
+        states: Map<BlockPos, BlockState>
     ): Float {
-        val scaledDist = entityPos.distanceTo(Vec3d(posX, posY, posZ)).toFloat() / DOUBLE_SIZE
+        val scaledDist = entityPos.distanceTo(Vec3(posX, posY, posZ)).toFloat() / DOUBLE_SIZE
         if (scaledDist > 1.0f) return 0.0f
 
-        val factor = (1.0f - scaledDist) * getExposureAmount(entityBox, posX, posY, posZ, mutableBlockPos)
+        val exposure = getExposureAmount(
+            entityBox, posX, posY, posZ, mutableBlockPos, raytraceAction(isCrystal, states)
+        )
+        val factor = (1.0f - scaledDist) * exposure
         return ((factor * factor + factor) * DAMAGE_FACTOR + 1.0f)
     }
 
-    private val function: World.(BlockPos, BlockState) -> FastRayTraceAction = { _, blockState ->
-        FastRayTraceAction.SKIP
+    private fun raytraceAction(
+        isCrystal: Boolean,
+        states: Map<BlockPos, BlockState>
+    ): BlockGetter.(BlockPos, BlockState) -> FastRayTraceAction = { pos, blockState ->
+        val planned = states[pos]
+        val state = planned ?: blockState
+        val resistant = if (isCrystal) isResistant(state) else CrystalUtils.isResistant(state)
+        when {
+            state.isAir || !resistant -> FastRayTraceAction.SKIP
+            planned != null -> FastRayTraceAction.HIT
+            else -> FastRayTraceAction.CALC
+        }
     }
 
-    private fun SafeClientEvent.getExposureAmount(
-        entityBox: Box,
+    private fun BlockGetter.getExposureAmount(
+        entityBox: AABB,
         posX: Double,
         posY: Double,
         posZ: Double,
-        mutableBlockPos: BlockPos.Mutable
+        mutableBlockPos: BlockPos.MutableBlockPos,
+        action: BlockGetter.(BlockPos, BlockState) -> FastRayTraceAction
     ): Float {
-        val width = entityBox.maxX - entityBox.minX
-        val height = entityBox.maxY - entityBox.minY
+        if (entityBox.maxX <= entityBox.minX || entityBox.maxY <= entityBox.minY || entityBox.maxZ <= entityBox.minZ) {
+            return 0.0f
+        }
 
-        val gridMultiplierXZ = 1.0 / (width * 2.0 + 1.0)
-        val gridMultiplierY = 1.0 / (height * 2.0 + 1.0)
-
-        val gridXZ = width * gridMultiplierXZ
-        val gridY = height * gridMultiplierY
-
-        val sizeXZ = (1.0 / gridMultiplierXZ).fastFloor()
-        val sizeY = (1.0 / gridMultiplierY).fastFloor()
-        val xzOffset = (1.0 - gridMultiplierXZ * (sizeXZ)) / 2.0
-
-        var total = 0
         var count = 0
-
-        for (yIndex in 0..sizeY) {
-            for (xIndex in 0..sizeXZ) {
-                for (zIndex in 0..sizeXZ) {
-                    val x = gridXZ * xIndex + xzOffset + entityBox.minX
-                    val y = gridY * yIndex + entityBox.minY
-                    val z = gridXZ * zIndex + xzOffset + entityBox.minZ
-
-                    total++
-                    if (!world.fastRaytrace(x, y, z, posX, posY, posZ, 20, mutableBlockPos, function)) {
+        for (ix in 0..1) {
+            val x = if (ix == 0) entityBox.minX else entityBox.maxX
+            for (iy in 0..1) {
+                val y = if (iy == 0) entityBox.minY else entityBox.maxY
+                for (iz in 0..1) {
+                    val z = if (iz == 0) entityBox.minZ else entityBox.maxZ
+                    if (!fastRaytrace(x, y, z, posX, posY, posZ, 20, mutableBlockPos, action)) {
                         count++
                     }
                 }
             }
         }
 
-        return count.toFloat() / total.toFloat()
+        return count / 8.0f
     }
 
-    private fun calcReductionDamage(entity: LivingEntity, damage: Float, vec3d: Vec3d): Float {
-        val reduction = reductionMap[entity]
-        return reduction?.calcReductionDamage(damage) ?: damage
+    private fun calcReductionDamage(entity: LivingEntity, damage: Float): Float {
+        val reduction = reductionMap[entity] ?: DamageReduction(entity).also { reductionMap[entity] = it }
+        return reduction.calcReductionDamage(damage)
     }
 
-    private fun calcDifficultyDamage(world: World, damage: Float): Float {
-        return when (world.difficulty) {
+    private fun calcDifficultyDamage(difficulty: Difficulty, damage: Float): Float {
+        return when (difficulty) {
             Difficulty.PEACEFUL -> 0.0f
             Difficulty.EASY -> min(damage * 0.5f + 1.0f, damage)
             Difficulty.HARD -> damage * 1.5f
@@ -217,86 +243,23 @@ object CrystalDamageCalculator : AlwaysListening {
     }
 
     @Suppress("NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS", "DEPRECATION")
-    fun isResistant(blockState: BlockState) = !blockState.isLiquid && blockState.block.blastResistance >= 19.7
+    fun isResistant(blockState: BlockState) = !blockState.liquid() && blockState.block.explosionResistance >= 19.7
 
-    fun SafeClientEvent.anchorDamageNew(pos: BlockPos, target: PlayerEntity): Float {
-        if (world.getBlock(pos) === Blocks.RESPAWN_ANCHOR) {
-            val oldState = world.getBlockState(pos)
-            world.setBlockState(pos, Blocks.AIR.defaultState)
-            val damage = calculateDamage(pos.toCenterPos(), target, 5f)
-            world.setBlockState(pos, oldState)
-            return damage
-        } else {
-            return calculateDamage(pos.toCenterPos(), target, 5f)
-        }
-    }
-
-    fun SafeClientEvent.calculateDamage(
-        explosionPos: Vec3d,
-        target: PlayerEntity,
-        power: Float
+    fun SafeClientEvent.anchorDamageNew(
+        pos: BlockPos,
+        target: Player,
+        targetPos: Vec3 = target.position(),
+        targetBox: AABB = target.boundingBox
     ): Float {
-        var endDamage = 0f
-        if (world.difficulty === Difficulty.PEACEFUL) return endDamage
-        (explosion as IExplosion)[explosionPos, power] = true
-
-        if (!Box(
-                MathHelper.floor(explosionPos.x - 11.0).toDouble(),
-                MathHelper.floor(explosionPos.y - 11.0).toDouble(),
-                MathHelper.floor(explosionPos.z - 11.0).toDouble(),
-                MathHelper.floor(explosionPos.x + 13.0).toDouble(),
-                MathHelper.floor(explosionPos.y + 13.0).toDouble(),
-                MathHelper.floor(explosionPos.z + 13.0).toDouble()
-            ).intersects(target.boundingBox)
-        ) {
-            return endDamage
-        }
-
-        if (!target.isImmuneToExplosion(explosion) && !target.isInvulnerable) {
-            val distExposure = MathHelper.sqrt(target.squaredDistanceTo(explosionPos).toFloat()) / 12.0
-            if (distExposure <= 1.0) {
-                val xDiff = target.x - explosionPos.x
-                val yDiff = target.y - explosionPos.y
-                val zDiff = target.x - explosionPos.z
-                val diff = MathHelper.sqrt((xDiff * xDiff + yDiff * yDiff + zDiff * zDiff).toFloat()).toDouble()
-                if (diff != 0.0) {
-                    val exposure = Explosion.getExposure(explosionPos, target).toDouble()
-                    val finalExposure = (1.0 - distExposure) * exposure
-
-                    var toDamage = floor((finalExposure * finalExposure + finalExposure) / 2.0 * 7.0 * 12.0 + 1.0)
-                        .toFloat()
-
-                    if (world.difficulty === Difficulty.EASY) {
-                        toDamage = min((toDamage / 2f + 1f).toDouble(), toDamage.toDouble()).toFloat()
-                    } else if (world.difficulty === Difficulty.HARD) {
-                        toDamage = toDamage * 3f / 2f
-                    }
-
-                    val toughness = (target.getAttributeInstance(EntityAttributes.GENERIC_ARMOR_TOUGHNESS)?.value
-                        ?: 1.0).toFloat()
-                    val f = 2.0f + toughness / 4.0f
-                    val g = MathHelper.clamp(target.armor.toFloat() - toDamage / f, target.armor.toFloat() * 0.2f, 20.0f)
-                    toDamage *= (1.0f - g / 25.0f)
-
-                    if (target.hasStatusEffect(StatusEffects.RESISTANCE)) {
-                        val resistance =
-                            25 - ((target.getStatusEffect(StatusEffects.RESISTANCE)?.amplifier ?: 0) + 1) * 5
-                        val resistance1 = toDamage * resistance
-                        toDamage = max((resistance1 / 25f).toDouble(), 0.0).toFloat()
-                    }
-
-                    if (toDamage <= 0f) {
-                        toDamage = 0f
-                    } else {
-                        val protAmount = calcTotalEPF(target)
-                        if (protAmount > 0) {
-                            toDamage = DamageUtil.getInflictedDamage(toDamage, protAmount.toFloat())
-                        }
-                    }
-                    endDamage = toDamage
-                }
-            }
-        }
-        return endDamage
+        if (world.difficulty == Difficulty.PEACEFUL || target.isInvulnerable || target.isCreative) return 0f
+        val center = pos.toVec3dCenter()
+        val diameter = 10.0
+        val distance = targetPos.distanceTo(center) / diameter
+        if (distance > 1.0) return 0f
+        val ignored = pos.takeIf { world.getBlockState(it).`is`(Blocks.RESPAWN_ANCHOR) }
+        val exposure = getExposure(center, target, targetBox, ignored, false)
+        val impact = (1.0 - distance) * exposure
+        val damage = floor((impact * impact + impact) * 3.5 * diameter + 1.0).toFloat()
+        return calcReductionDamage(target, calcDifficultyDamage(world.difficulty, damage))
     }
 }

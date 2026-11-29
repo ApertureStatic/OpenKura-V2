@@ -2,8 +2,8 @@ package dev.dyzjct.kura.util.combat
 
 import dev.dyzjct.kura.system.render.graphic.mask.DirectionMask
 import dev.dyzjct.kura.util.extension.fastFloor
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
-import net.minecraft.util.math.Vec3d
+import net.minecraft.world.phys.Vec3
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 
 class ExposureSample(
@@ -64,10 +64,10 @@ class ExposureSample(
         array = list.toTypedArray()
     }
 
-    fun offset(x: Double, y: Double, z: Double): Array<Vec3d> {
+    fun offset(x: Double, y: Double, z: Double): Array<Vec3> {
         return Array(array.size) {
             val point = array[it]
-            Vec3d(point.x + x, point.y + y, point.z + z)
+            Vec3(point.x + x, point.y + y, point.z + z)
         }
     }
 
@@ -94,20 +94,11 @@ class ExposureSample(
     )
 
     companion object {
-        private val samplePointsCache = Long2ObjectOpenHashMap<ExposureSample>()
+        private val samplePointsCache = ConcurrentHashMap<Long, ExposureSample>()
 
         fun getExposureSample(width: Float, height: Float): ExposureSample {
-            val key = (width.toRawBits().toLong() shl 32) and height.toRawBits().toLong()
-            var result = samplePointsCache.get(key)
-
-            if (result == null) {
-                result = ExposureSample(width, height)
-                synchronized(samplePointsCache) {
-                    samplePointsCache.put(key, result)
-                }
-            }
-
-            return result
+            val key = (width.toRawBits().toLong() shl 32) or (height.toRawBits().toLong() and 0xFFFFFFFFL)
+            return samplePointsCache.computeIfAbsent(key) { ExposureSample(width, height) }
         }
 
         fun resetSamplePoints() {

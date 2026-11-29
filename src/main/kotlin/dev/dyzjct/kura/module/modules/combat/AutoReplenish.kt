@@ -1,15 +1,16 @@
 package dev.dyzjct.kura.module.modules.combat
 
+import dev.dyzjct.kura.module.modules.player.AutoSupply
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.util.inventory.Pair
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
-import net.minecraft.client.gui.screen.ingame.InventoryScreen
-import net.minecraft.item.BlockItem
-import net.minecraft.item.ItemStack
-import net.minecraft.item.Items
-import net.minecraft.screen.ScreenHandlerContext
-import net.minecraft.screen.slot.SlotActionType
+import net.minecraft.client.gui.screens.inventory.InventoryScreen
+import net.minecraft.world.item.BlockItem
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import net.minecraft.world.inventory.ContainerLevelAccess
+import net.minecraft.world.inventory.ContainerInput
 
 object AutoReplenish : Module(
     name = "AutoReplenish",
@@ -24,7 +25,8 @@ object AutoReplenish : Module(
 
     init {
         onMotion {
-            if (mc.currentScreen is ScreenHandlerContext && mc.currentScreen !is InventoryScreen) {
+            if ((AutoSupply.isSupplying() || AntiRegear.ownsContainer()) && player.containerMenu !== player.inventoryMenu) return@onMotion
+            if (mc.gui.screen() is ContainerLevelAccess && mc.gui.screen() !is InventoryScreen) {
                 return@onMotion
             }
             delayStep = if (delayStep < tickDelay.value) {
@@ -36,11 +38,11 @@ object AutoReplenish : Module(
             val slots = findReplenishableHotbarSlot() ?: return@onMotion
             val inventorySlot = slots.key
 
-            playerController.clickSlot(
-                player.currentScreenHandler.syncId,
+            playerController.handleContainerInput(
+                player.containerMenu.containerId,
                 inventorySlot,
                 0,
-                SlotActionType.QUICK_MOVE,
+                ContainerInput.QUICK_MOVE,
                 player
             )
         }
@@ -55,7 +57,7 @@ object AutoReplenish : Module(
             if (!stack.isStackable) {
                 continue
             }
-            if (stack.count >= stack.maxCount) {
+            if (stack.count >= stack.maxStackSize) {
                 continue
             }
             if (stack.count > refillWhile.value) {
@@ -80,7 +82,7 @@ object AutoReplenish : Module(
             if (!isCompatibleStacks(hotbarStack, inventoryStack)) {
                 continue
             }
-            val currentStackSize = player.inventory.getStack(key).count
+            val currentStackSize = player.inventory.getItem(key).count
             if (smallestStackSize > currentStackSize) {
                 smallestStackSize = currentStackSize
                 inventorySlot = key
@@ -100,18 +102,18 @@ object AutoReplenish : Module(
         if (stack1.item is BlockItem && stack2.item is BlockItem) {
             val block1 = (stack1.item as BlockItem).block
             val block2 = (stack2.item as BlockItem).block
-            if (block1.defaultState != block2.defaultState) {
+            if (block1.defaultBlockState() != block2.defaultBlockState()) {
                 return false
             }
         }
 
         // check if not same names
-        if (checkName && stack1.name != stack2.name) {
+        if (checkName && stack1.hoverName != stack2.hoverName) {
             return false
         }
 
         // check if not same damage (e.g. skulls)
-        if (checkDamage && stack1.damage == stack2.damage) {
+        if (checkDamage && stack1.damageValue == stack2.damageValue) {
             return false
         }
 
@@ -127,7 +129,7 @@ object AutoReplenish : Module(
     private fun SafeClientEvent.getInventorySlots(current: Int, last: Int): Map<Int, ItemStack> {
         val fullInventorySlots: MutableMap<Int, ItemStack> = HashMap()
         for (i in current..last) {
-            fullInventorySlots[i] = player.playerScreenHandler.stacks[i]
+            fullInventorySlots[i] = player.inventoryMenu.getSlot(i).item
         }
         return fullInventorySlots
     }

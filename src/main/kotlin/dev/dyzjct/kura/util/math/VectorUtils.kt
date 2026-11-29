@@ -4,34 +4,34 @@ import dev.dyzjct.kura.util.extension.ceilToInt
 import dev.dyzjct.kura.util.extension.floorToInt
 import dev.dyzjct.kura.util.extension.sq
 import dev.dyzjct.kura.util.math.vector.Vec2f
-import net.minecraft.entity.Entity
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Direction
-import net.minecraft.util.math.Vec3d
-import net.minecraft.util.math.Vec3i
+import net.minecraft.world.entity.Entity
+import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
+import net.minecraft.world.phys.Vec3
+import net.minecraft.core.Vec3i
 import kotlin.math.cos
 import kotlin.math.sin
 
 object VectorUtils {
     fun getBlockPosInSphere(entity: Entity, radius: Float): Sequence<BlockPos> {
-        return getBlockPosInSphere(entity.pos, radius)
+        return getBlockPosInSphere(entity.position(), radius)
     }
 
-    fun getBlockPosInSphere(pos: Vec3d, radius: Float): Sequence<BlockPos> {
+    fun getBlockPosInSphere(pos: Vec3, radius: Float): Sequence<BlockPos> {
         return getBlockPosInSphere(pos.x, pos.y, pos.z, radius)
     }
 
     fun getBlockPosInSphere(cx: Double, cy: Double, cz: Double, radius: Float): Sequence<BlockPos> {
         val squaredRadius = radius.sq
-        val blockPos = BlockPos.Mutable()
+        val blockPos = BlockPos.MutableBlockPos()
 
         return sequence {
             for (x in getAxisRange(cx, radius)) {
                 for (y in getAxisRange(cy, radius)) {
                     for (z in getAxisRange(cz, radius)) {
                         blockPos.set(x, y, z)
-                        if (blockPos.getSquaredDistanceFromCenter(cx, cy, cz) > squaredRadius) continue
-                        yield(blockPos.toImmutable())
+                        if (blockPos.distToCenterSqr(cx, cy, cz) > squaredRadius) continue
+                        yield(blockPos.immutable())
                     }
                 }
             }
@@ -42,7 +42,7 @@ object VectorUtils {
         return IntRange((d1 - d2).floorToInt(), (d1 + d2).ceilToInt())
     }
 
-    fun Vec2f.toViewVec(): Vec3d {
+    fun Vec2f.toViewVec(): Vec3 {
         val yawRad = this.x.toDouble().toRadians()
         val pitchRag = this.y.toDouble().toRadians()
         val yaw = -yawRad - PI_FLOAT
@@ -53,36 +53,36 @@ object VectorUtils {
         val cosPitch = -cos(pitch)
         val sinPitch = sin(pitch)
 
-        return Vec3d(sinYaw * cosPitch, sinPitch, cosYaw * cosPitch)
+        return Vec3(sinYaw * cosPitch, sinPitch, cosYaw * cosPitch)
     }
 
     fun Vec3i.multiply(multiplier: Int): Vec3i {
         return Vec3i(this.x * multiplier, this.y * multiplier, this.z * multiplier)
     }
 
-    infix operator fun Vec3d.times(vec3d: Vec3d): Vec3d = Vec3d(x * vec3d.x, y * vec3d.y, z * vec3d.z)
+    infix operator fun Vec3.times(vec3d: Vec3): Vec3 = Vec3(x * vec3d.x, y * vec3d.y, z * vec3d.z)
 
-    infix operator fun Vec3d.times(multiplier: Double): Vec3d =
-        Vec3d(x * multiplier, y * multiplier, z * multiplier)
+    infix operator fun Vec3.times(multiplier: Double): Vec3 =
+        Vec3(x * multiplier, y * multiplier, z * multiplier)
 
-    infix operator fun Vec3d.plus(vec3d: Vec3d): Vec3d = add(vec3d)
+    infix operator fun Vec3.plus(vec3d: Vec3): Vec3 = add(vec3d)
 
-    infix operator fun Vec3d.minus(vec3d: Vec3d): Vec3d = subtract(vec3d)
+    infix operator fun Vec3.minus(vec3d: Vec3): Vec3 = subtract(vec3d)
 
-    fun BlockPos.Mutable.setAndAdd(set: Vec3i, add: Vec3i): BlockPos.Mutable {
+    fun BlockPos.MutableBlockPos.setAndAdd(set: Vec3i, add: Vec3i): BlockPos.MutableBlockPos {
         return this.set(set.x + add.x, set.y + add.y, set.z + add.z)
     }
 
-    fun BlockPos.Mutable.setAndAdd(set: Vec3i, x: Int, y: Int, z: Int): BlockPos.Mutable {
+    fun BlockPos.MutableBlockPos.setAndAdd(set: Vec3i, x: Int, y: Int, z: Int): BlockPos.MutableBlockPos {
         return this.set(set.x + x, set.y + y, set.z + z)
     }
 
-    fun BlockPos.Mutable.setAndAdd(set: BlockPos, direction: Direction): BlockPos.Mutable {
-        return this.setAndAdd(set, direction.vector)
+    fun BlockPos.MutableBlockPos.setAndAdd(set: BlockPos, direction: Direction): BlockPos.MutableBlockPos {
+        return this.setAndAdd(set, direction.step)
     }
 
-    fun BlockPos.Mutable.setAndAdd(set: BlockPos, direction: Direction, n: Int): BlockPos.Mutable {
-        val dirVec = direction.vector
+    fun BlockPos.MutableBlockPos.setAndAdd(set: BlockPos, direction: Direction, n: Int): BlockPos.MutableBlockPos {
+        val dirVec = direction.step
         return this.set(set.x + dirVec.x * n, set.y + dirVec.y * n, set.z + dirVec.z * n)
     }
 

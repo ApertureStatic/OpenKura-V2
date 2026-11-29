@@ -18,6 +18,9 @@ object FontRenderers {
     lateinit var big_icons: FontAdapter
     lateinit var epsilon: FontAdapter
 
+    val ui: FontAdapter
+        get() = lexend
+
     @Throws(IOException::class, FontFormatException::class)
     fun createDefault(size: Float, name: String): RendererFontAdapter {
         return RendererFontAdapter(

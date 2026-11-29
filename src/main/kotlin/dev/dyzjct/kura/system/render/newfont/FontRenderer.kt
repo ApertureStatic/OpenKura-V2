@@ -1,15 +1,15 @@
 package dev.dyzjct.kura.system.render.newfont
 
-import com.mojang.blaze3d.systems.RenderSystem
 import dev.dyzjct.kura.Kura
-import dev.dyzjct.kura.module.modules.client.Colors
+import dev.dyzjct.kura.module.modules.client.UiSetting
 import dev.dyzjct.kura.util.math.MathUtils.roundToDecimal
-import net.minecraft.client.render.*
-import net.minecraft.client.util.math.MatrixStack
+import org.joml.Matrix3x2fStack
+import dev.dyzjct.kura.system.render.graphic.Render2DEngine
 import net.minecraft.util.Util
-import org.joml.Matrix4f
-import org.lwjgl.opengl.GL11
+import java.awt.Color
 import java.awt.Font
+import java.awt.font.FontRenderContext
+import java.awt.geom.AffineTransform
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
@@ -22,6 +22,7 @@ class FontRenderer(val f: Font, val size: Int) {
     ).deriveFont(Font.PLAIN, size.toFloat())
     private val glyphMap: MutableMap<Char, Glyph> = ConcurrentHashMap()
     val fontHeight: Float
+    val visualHeight: Float
 
     init {
         init()
@@ -29,6 +30,9 @@ class FontRenderer(val f: Font, val size: Int) {
             .stream()
             .max(Comparator.comparingDouble { it.dimensions.height })
             .orElseThrow().dimensions.height.toFloat() * 0.25f
+        val lineMetrics = f.getLineMetrics("ABCabc中", FontRenderContext(AffineTransform(), true, true))
+        val metricsHeight = (lineMetrics.ascent + lineMetrics.descent) * 0.25f
+        visualHeight = if (metricsHeight > 0f) metricsHeight else fontHeight
     }
 
     fun init() {
@@ -39,7 +43,7 @@ class FontRenderer(val f: Font, val size: Int) {
         }
     }
 
-    fun drawString(matrices: MatrixStack, s: String, x: Float, y: Float, r: Float, g: Float, b: Float, a: Float) {
+    fun drawString(matrices: Matrix3x2fStack, s: String, x: Float, y: Float, r: Float, g: Float, b: Float, a: Float) {
         val roundedX = roundToDecimal(x.toDouble(), 1).toFloat()
         val roundedY = roundToDecimal(y.toDouble(), 1).toFloat()
         var r1 = r
@@ -47,18 +51,10 @@ class FontRenderer(val f: Font, val size: Int) {
         var b1 = b
         var isInSelector = false
         if (s.isEmpty()) return
-        val blend = GL11.glIsEnabled(GL11.GL_BLEND)
-        val cull = GL11.glIsEnabled(GL11.GL_CULL_FACE)
-        val shaderColor = RenderSystem.getShaderColor().copyOf()
-        matrices.push()
+        matrices.pushMatrix()
         try {
-            matrices.translate(roundedX, roundedY, 0f)
-            matrices.scale(0.25f, 0.25f, 1f)
-            RenderSystem.enableBlend()
-            RenderSystem.defaultBlendFunc()
-            RenderSystem.disableCull()
-            RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
-            RenderSystem.setShader { GameRenderer.getPositionTexColorProgram() }
+            matrices.translate(roundedX, roundedY)
+            matrices.scale(0.25f, 0.25f)
             for (c in s.toCharArray()) {
                 if (isInSelector) {
                     val upper = c.uppercaseChar()
@@ -79,51 +75,29 @@ class FontRenderer(val f: Font, val size: Int) {
                     isInSelector = true
                     continue
                 }
-                val matrix = matrices.peek().positionMatrix
-                val prevWidth = drawChar(matrix, c, r1, g1, b1, a)
-                matrices.translate(prevWidth, 0.0, 0.0)
+                val prevWidth = drawChar(matrices, c, Color(r1, g1, b1, a).rgb)
+                matrices.translate(prevWidth.toFloat(), 0f)
             }
         } finally {
-            matrices.pop()
-            if (cull) RenderSystem.enableCull() else RenderSystem.disableCull()
-            if (blend) RenderSystem.enableBlend() else RenderSystem.disableBlend()
-            RenderSystem.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2], shaderColor[3])
+            matrices.popMatrix()
         }
     }
 
-    fun drawGradientString(matrices: MatrixStack, s: String, x: Float, y: Float, offset: Int) {
+    fun drawGradientString(matrices: Matrix3x2fStack, s: String, x: Float, y: Float, offset: Int) {
         val roundedX = roundToDecimal(x.toDouble(), 1).toFloat()
         val roundedY = roundToDecimal(y.toDouble(), 1).toFloat()
-        var r1: Float
-        var g1: Float
-        var b1: Float
         if (s.isEmpty()) return
-        val blend = GL11.glIsEnabled(GL11.GL_BLEND)
-        val cull = GL11.glIsEnabled(GL11.GL_CULL_FACE)
-        val shaderColor = RenderSystem.getShaderColor().copyOf()
-        matrices.push()
+        matrices.pushMatrix()
         try {
-            matrices.translate(roundedX, roundedY, 0f)
-            matrices.scale(0.25f, 0.25f, 1f)
-            RenderSystem.enableBlend()
-            RenderSystem.defaultBlendFunc()
-            RenderSystem.disableCull()
-            RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
-            RenderSystem.setShader { GameRenderer.getPositionTexColorProgram() }
+            matrices.translate(roundedX, roundedY)
+            matrices.scale(0.25f, 0.25f)
             for ((num, c) in stripControlCodes(s).withIndex()) {
-                val color = Colors.getColor(num * offset).rgb
-                r1 = (color shr 16 and 255).toFloat() / 255.0f
-                g1 = (color shr 8 and 255).toFloat() / 255.0f
-                b1 = (color and 255).toFloat() / 255.0f
-                val matrix = matrices.peek().positionMatrix
-                val prevWidth = drawChar(matrix, c, r1, g1, b1, 1f)
-                matrices.translate(prevWidth, 0.0, 0.0)
+                val color = UiSetting.getAccentColor(num * offset).rgb
+                val prevWidth = drawChar(matrices, c, color or 0xFF000000.toInt())
+                matrices.translate(prevWidth.toFloat(), 0f)
             }
         } finally {
-            matrices.pop()
-            if (cull) RenderSystem.enableCull() else RenderSystem.disableCull()
-            if (blend) RenderSystem.enableBlend() else RenderSystem.disableBlend()
-            RenderSystem.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2], shaderColor[3])
+            matrices.popMatrix()
         }
     }
 
@@ -165,7 +139,7 @@ class FontRenderer(val f: Font, val size: Int) {
     }
 
     fun drawCenteredString(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         s: String,
         x: Float,
         y: Float,
@@ -178,23 +152,19 @@ class FontRenderer(val f: Font, val size: Int) {
     }
 
     private fun drawChar(
-        matrix: Matrix4f,
+        matrices: Matrix3x2fStack,
         c: Char,
-        r: Float,
-        g: Float,
-        b: Float,
-        a: Float
+        color: Int
     ): Double {
         val glyph = glyphMap.computeIfAbsent(c) { character: Char -> Glyph(character, f, fallbackFont) }
-        RenderSystem.setShaderTexture(0, glyph.imageTex)
         val height = glyph.dimensions.height.toFloat()
         val width = glyph.dimensions.width.toFloat()
-        val bufferBuilder = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR)
-        bufferBuilder.vertex(matrix, 0f, height, 0f).texture(0f, 1f).color(r, g, b, a)
-        bufferBuilder.vertex(matrix, width, height, 0f).texture(1f, 1f).color(r, g, b, a)
-        bufferBuilder.vertex(matrix, width, 0f, 0f).texture(1f, 0f).color(r, g, b, a)
-        bufferBuilder.vertex(matrix, 0f, 0f, 0f).texture(0f, 0f).color(r, g, b, a)
-        BufferRenderer.drawWithGlobalProgram(bufferBuilder.end())
+        if (!c.isWhitespace() && width > 0f && height > 0f) {
+            Render2DEngine.renderTextureRect(
+                matrices, glyph.imageTex, 0f, 0f, width, height, 0f, 0f,
+                1f, 1f, 1f, 1f, color, color, color, color
+            )
+        }
         return width.toDouble()
     }
 

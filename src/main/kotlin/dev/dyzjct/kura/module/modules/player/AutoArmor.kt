@@ -1,5 +1,11 @@
 package dev.dyzjct.kura.module.modules.player
 
+import dev.dyzjct.kura.util.inventory.armorItems
+import dev.dyzjct.kura.util.inventory.armorSlot
+import dev.dyzjct.kura.util.inventory.armorProtection
+import dev.dyzjct.kura.util.inventory.armorToughness
+import net.minecraft.world.entity.EquipmentSlot
+import dev.dyzjct.kura.module.modules.combat.AntiRegear
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.movement.ElytraFly
@@ -8,11 +14,10 @@ import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.util.concurrent.runSafe
 import dev.dyzjct.kura.util.inventory.InvUtils
-import net.minecraft.enchantment.Enchantment
-import net.minecraft.enchantment.EnchantmentHelper
-import net.minecraft.enchantment.Enchantments
-import net.minecraft.item.*
-import net.minecraft.registry.RegistryKey
+import net.minecraft.world.item.enchantment.Enchantment
+import net.minecraft.world.item.enchantment.Enchantments
+import net.minecraft.world.item.*
+import net.minecraft.resources.ResourceKey
 import java.util.*
 
 object AutoArmor : Module(
@@ -24,7 +29,7 @@ object AutoArmor : Module(
     private var elytraCheck by bsetting("ElytraCheck", true)
     private var delay = isetting("TickDelay", 1, 0, 5)
 
-    private val enchantments = Object2IntOpenHashMap<RegistryKey<Enchantment>>()
+    private val enchantments = Object2IntOpenHashMap<ResourceKey<Enchantment>>()
     private val armorPieces = arrayOfNulls<ArmorPiece>(4)
     private val helmet = ArmorPiece(3)
     private val chestplate = ArmorPiece(2)
@@ -43,12 +48,12 @@ object AutoArmor : Module(
         timer = 0
     }
 
-    fun getEnchantments(itemStack: ItemStack, enchantments: Object2IntMap<RegistryKey<Enchantment>>) {
+    fun getEnchantments(itemStack: ItemStack, enchantments: Object2IntMap<ResourceKey<Enchantment>>) {
         enchantments.clear()
         if (!itemStack.isEmpty) {
-            val itemEnchantments = EnchantmentHelper.getEnchantments(itemStack)
-            for (entry in itemEnchantments.enchantmentEntries) {
-                entry.key.key.ifPresent { key ->
+            val itemEnchantments = itemStack.enchantments
+            for (entry in itemEnchantments.entrySet()) {
+                entry.key.unwrapKey().ifPresent { key ->
                     enchantments.put(key, entry.intValue)
                 }
             }
@@ -58,6 +63,7 @@ object AutoArmor : Module(
 
     init {
         onMotion {
+            if ((AutoSupply.isSupplying() || AntiRegear.ownsContainer()) && player.containerMenu !== player.inventoryMenu) return@onMotion
             if (timer > 0) {
                 timer--
                 return@onMotion
@@ -65,12 +71,13 @@ object AutoArmor : Module(
             for (armorPiece in armorPieces) {
                 if (armorPiece == null) continue
                 armorPiece.reset()
+                armorPiece.calculate()
             }
-            for (i in 0 until player.inventory.main.size) {
-                val itemStack = player.inventory.getStack(i)
-                if (itemStack.isEmpty || itemStack.item !is ArmorItem) continue
+            for (i in 0 until player.inventory.nonEquipmentItems.size) {
+                val itemStack = player.inventory.getItem(i)
+                if (itemStack.isEmpty || itemStack.armorSlot == null) continue
 
-                if (antiBreak.value && itemStack.isDamageable && itemStack.maxDamage - itemStack.damage <= 10) {
+                if (antiBreak.value && itemStack.isDamageableItem && itemStack.maxDamage - itemStack.damageValue <= 10) {
                     continue
                 }
                 getEnchantments(itemStack, enchantments)
@@ -81,10 +88,6 @@ object AutoArmor : Module(
                     2 -> chestplate.add(itemStack, i)
                     3 -> helmet.add(itemStack, i)
                 }
-            }
-            for (armorPiece in armorPieces) {
-                if (armorPiece == null) continue
-                armorPiece.calculate()
             }
             Arrays.sort(armorPieces, Comparator.comparingInt { obj: ArmorPiece -> obj.sortScore })
             for (armorPiece in armorPieces) {
@@ -102,26 +105,20 @@ object AutoArmor : Module(
     }
 
     private fun getItemSlotId(itemStack: ItemStack): Int {
-        return if (itemStack.item is ElytraItem) 2 else (itemStack.item as ArmorItem).type.equipmentSlot.entitySlotId
+        return itemStack.armorSlot?.index ?: if (itemStack.`is`(Items.ELYTRA)) 2 else -1
     }
 
     private fun getScore(itemStack: ItemStack): Int {
         if (itemStack.isEmpty) return 0
         var score = 0
-        var protection = Enchantments.BLAST_PROTECTION
-        if (itemStack.item is ArmorItem && getItemSlotId(itemStack) == 1) {
-            protection = Enchantments.BLAST_PROTECTION
-        }
-        score += 3 * enchantments.getInt(protection)
+        score += 3 * enchantments.getInt(Enchantments.BLAST_PROTECTION)
         score += enchantments.getInt(Enchantments.PROTECTION)
         score += enchantments.getInt(Enchantments.BLAST_PROTECTION)
         score += enchantments.getInt(Enchantments.FIRE_PROTECTION)
         score += enchantments.getInt(Enchantments.PROJECTILE_PROTECTION)
         score += enchantments.getInt(Enchantments.UNBREAKING)
         score += 2 * enchantments.getInt(Enchantments.MENDING)
-        score += if (itemStack.item is ArmorItem) (itemStack.item as ArmorItem).protection else 0
-        score = (score + if (itemStack.item is ArmorItem) (itemStack.item as ArmorItem).toughness else 0f).toInt()
-        return score
+        return (score + itemStack.armorProtection + itemStack.armorToughness).toInt()
     }
 
     private fun cannotSwap(): Boolean {
@@ -136,8 +133,8 @@ object AutoArmor : Module(
     }
 
     private fun SafeClientEvent.moveToEmpty(armorSlotId: Int) {
-        for (i in 0 until player.inventory.main.size) {
-            if (player.inventory.getStack(i).isEmpty) {
+        for (i in 0 until player.inventory.nonEquipmentItems.size) {
+            if (player.inventory.getItem(i).isEmpty) {
                 InvUtils.move().fromArmor(armorSlotId).to(i)
                 timer = delay.value
                 break
@@ -146,63 +143,118 @@ object AutoArmor : Module(
     }
 
     private class ArmorPiece(private val id: Int) {
-        private var bestSlot = 0
-        private var bestScore = 0
-        private var score = 0
-        private var durability = 0
+        private var bestSlot = -1
+        private var bestScore = -1
+        private var bestHealthy = false
+        private var bestDurabilityRatio = -1.0
+        private var bestRemainingDurability = -1
+        private var score = -1
+        private var durability = Int.MAX_VALUE
+        private var equippedStack: ItemStack = ItemStack.EMPTY
+        private var equippedEmpty = true
+        private var equippedLow = false
+
         fun reset() {
             bestSlot = -1
             bestScore = -1
+            bestHealthy = false
+            bestDurabilityRatio = -1.0
+            bestRemainingDurability = -1
             score = -1
             durability = Int.MAX_VALUE
+            equippedStack = ItemStack.EMPTY
+            equippedEmpty = true
+            equippedLow = false
         }
 
         fun add(itemStack: ItemStack, slot: Int) {
-            val score = getScore(itemStack)
-            if (score > bestScore) {
-                bestScore = score
+            if (score == Int.MAX_VALUE) return
+            val candidateHealthy = !isLowArmorDurability(itemStack)
+            if (equippedLow) {
+                if (!hasHigherArmorDurability(itemStack, equippedStack)) return
+            } else if (!equippedEmpty && !candidateHealthy) {
+                return
+            }
+
+            val candidateScore = getScore(itemStack)
+            val candidateRatio = armorDurabilityRatio(itemStack)
+            val candidateRemaining = remainingDurability(itemStack)
+
+            if (isBetterCandidate(candidateScore, candidateHealthy, candidateRatio, candidateRemaining)) {
+                bestScore = candidateScore
                 bestSlot = slot
+                bestHealthy = candidateHealthy
+                bestDurabilityRatio = candidateRatio
+                bestRemainingDurability = candidateRemaining
+            }
+        }
+
+        private fun isBetterCandidate(
+            candidateScore: Int,
+            candidateHealthy: Boolean,
+            candidateRatio: Double,
+            candidateRemaining: Int
+        ): Boolean {
+            if (bestSlot == -1) return true
+            if (candidateHealthy != bestHealthy) return candidateHealthy
+            return if (candidateHealthy) {
+                when {
+                    candidateScore != bestScore -> candidateScore > bestScore
+                    candidateRatio != bestDurabilityRatio -> candidateRatio > bestDurabilityRatio
+                    else -> candidateRemaining > bestRemainingDurability
+                }
+            } else {
+                when {
+                    candidateRatio != bestDurabilityRatio -> candidateRatio > bestDurabilityRatio
+                    candidateRemaining != bestRemainingDurability -> candidateRemaining > bestRemainingDurability
+                    else -> candidateScore > bestScore
+                }
             }
         }
 
         fun calculate() {
             runSafe {
                 if (cannotSwap()) return
-                val itemStack = player.inventory.getArmorStack(id)
+                val itemStack = player.armorItems[id]
+                equippedStack = itemStack
+                equippedEmpty = itemStack.isEmpty
+                equippedLow = isLowArmorDurability(itemStack)
 
                 getEnchantments(itemStack, enchantments)
                 if (enchantments.containsKey(Enchantments.BINDING_CURSE)) {
+                    score = Int.MAX_VALUE
                     return
                 }
                 score = getScore(itemStack)
                 score = decreaseScoreByAvoidedEnchantments(score)
                 score = applyAntiBreakScore(score, itemStack)
                 if (!itemStack.isEmpty) {
-                    durability = itemStack.maxDamage - itemStack.damage
+                    durability = remainingDurability(itemStack)
                 }
             }
         }
 
         val sortScore: Int
-            get() = if (antiBreak.value && durability <= 10) -1 else bestScore
+            get() = if (equippedLow || (antiBreak.value && durability <= 10)) -1 else bestScore
 
         fun apply() {
             runSafe {
                 if (cannotSwap() || score == Int.MAX_VALUE) return
 
                 fun takeAction() {
-                    if (bestScore > score) {
+                    if (bestSlot != -1 && (equippedEmpty || equippedLow || bestScore > score)) {
                         swap(bestSlot, id)
                     } else if (antiBreak.value && durability <= 10) {
                         moveToEmpty(id)
                     }
                 }
 
-                if (ElytraFly.isEnabled && elytraCheck) {
-                    if (player.inventory.getArmorStack(2).item != Items.ELYTRA) {
+                if (id == 2 && ElytraFly.isEnabled && elytraCheck) {
+                    if (player.getItemBySlot(EquipmentSlot.CHEST).item != Items.ELYTRA) {
                         var elytraSlot = -1
-                        for (slot in 0..36) {
-                            if (player.inventory.getStack(slot) == ItemStack.EMPTY || player.inventory.getStack(slot).item != Items.ELYTRA) continue
+                        for (slot in 0 until player.inventory.nonEquipmentItems.size) {
+                            val stack = player.inventory.getItem(slot)
+                            if (stack.isEmpty || stack.item != Items.ELYTRA) continue
                             elytraSlot = slot
                             break
                         }
@@ -211,9 +263,9 @@ object AutoArmor : Module(
                             return
                         }
                     }
-                } else {
-                    takeAction()
+                    return
                 }
+                takeAction()
             }
         }
 
@@ -227,10 +279,31 @@ object AutoArmor : Module(
         }
 
         private fun applyAntiBreakScore(score: Int, itemStack: ItemStack): Int {
-            return if (antiBreak.value && itemStack.isDamageable && itemStack.maxDamage - itemStack.damage <= 10) {
+            return if (antiBreak.value && itemStack.isDamageableItem && itemStack.maxDamage - itemStack.damageValue <= 10) {
                 -1
             } else score
         }
     }
 
+}
+
+internal fun isLowArmorDurability(stack: ItemStack): Boolean =
+    !stack.isEmpty && stack.isDamageableItem && stack.maxDamage > 0 &&
+        (stack.maxDamage - stack.damageValue) * 10 < stack.maxDamage
+
+internal fun remainingDurability(stack: ItemStack): Int =
+    if (stack.isEmpty || !stack.isDamageableItem || stack.maxDamage <= 0) Int.MAX_VALUE
+    else (stack.maxDamage - stack.damageValue).coerceAtLeast(0)
+
+internal fun armorDurabilityRatio(stack: ItemStack): Double =
+    if (stack.isEmpty || !stack.isDamageableItem || stack.maxDamage <= 0) 1.0
+    else (stack.maxDamage - stack.damageValue).coerceAtLeast(0).toDouble() / stack.maxDamage.toDouble()
+
+internal fun hasHigherArmorDurability(candidate: ItemStack, equipped: ItemStack): Boolean {
+    if (candidate.isEmpty) return false
+    if (equipped.isEmpty) return true
+    val candidateRatio = armorDurabilityRatio(candidate)
+    val equippedRatio = armorDurabilityRatio(equipped)
+    if (candidateRatio != equippedRatio) return candidateRatio > equippedRatio
+    return remainingDurability(candidate) > remainingDurability(equipped)
 }

@@ -3,15 +3,15 @@
 package dev.dyzjct.kura.util.inventory
 
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
-import net.minecraft.screen.slot.Slot
-import net.minecraft.screen.slot.SlotActionType
+import net.minecraft.world.inventory.Slot
+import net.minecraft.world.inventory.ContainerInput
 
 inline fun InventoryTask.Builder.pickUp(slot: Slot) {
     pickUp(0, slot)
 }
 
 inline fun InventoryTask.Builder.pickUp(windowID: Int, slot: Slot) {
-    +Click(windowID, slot, 0, SlotActionType.PICKUP)
+    +Click(windowID, slot, 0, ContainerInput.PICKUP)
 }
 
 inline fun InventoryTask.Builder.pickUpAll(slot: Slot) {
@@ -19,7 +19,7 @@ inline fun InventoryTask.Builder.pickUpAll(slot: Slot) {
 }
 
 inline fun InventoryTask.Builder.pickUpAll(windowID: Int, slot: Slot) {
-    +Click(windowID, slot, 0, SlotActionType.PICKUP_ALL)
+    +Click(windowID, slot, 0, ContainerInput.PICKUP_ALL)
 }
 
 inline fun InventoryTask.Builder.quickMove(slot: Slot) {
@@ -27,7 +27,7 @@ inline fun InventoryTask.Builder.quickMove(slot: Slot) {
 }
 
 inline fun InventoryTask.Builder.quickMove(windowID: Int, slot: Slot) {
-    +Click(windowID, slot, 0, SlotActionType.QUICK_MOVE)
+    +Click(windowID, slot, 0, ContainerInput.QUICK_MOVE)
 }
 
 inline fun InventoryTask.Builder.swapWith(slot: Slot, hotbarSlot: HotbarSlot) {
@@ -35,7 +35,7 @@ inline fun InventoryTask.Builder.swapWith(slot: Slot, hotbarSlot: HotbarSlot) {
 }
 
 inline fun InventoryTask.Builder.swapWith(windowID: Int, slot: Slot, hotbarSlot: HotbarSlot) {
-    +Click(windowID, slot, hotbarSlot.hotbarSlot, SlotActionType.SWAP)
+    +Click(windowID, slot, hotbarSlot.hotbarSlot, ContainerInput.SWAP)
 }
 
 inline fun InventoryTask.Builder.throwOne(slot: Slot) {
@@ -43,7 +43,7 @@ inline fun InventoryTask.Builder.throwOne(slot: Slot) {
 }
 
 inline fun InventoryTask.Builder.throwOne(windowID: Int, slot: Slot) {
-    +Click(windowID, slot, 0, SlotActionType.THROW)
+    +Click(windowID, slot, 0, ContainerInput.THROW)
 }
 
 inline fun InventoryTask.Builder.throwAll(slot: Slot) {
@@ -51,7 +51,7 @@ inline fun InventoryTask.Builder.throwAll(slot: Slot) {
 }
 
 inline fun InventoryTask.Builder.throwAll(windowID: Int, slot: Slot) {
-    +Click(windowID, slot, 1, SlotActionType.THROW)
+    +Click(windowID, slot, 1, ContainerInput.THROW)
 }
 
 fun InventoryTask.Builder.action(block: SafeClientEvent.() -> Unit) {

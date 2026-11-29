@@ -3,17 +3,19 @@ package dev.dyzjct.kura.util.player
 import dev.dyzjct.kura.util.extension.toDegree
 import dev.dyzjct.kura.util.extension.toRadian
 import dev.dyzjct.kura.util.player.RotationUtils.normalizeAngle
-import net.minecraft.client.input.Input
-import net.minecraft.client.network.ClientPlayerEntity
-import net.minecraft.client.option.GameOptions
+import net.minecraft.client.player.ClientInput
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.client.Options
+import net.minecraft.world.entity.player.Input
+import net.minecraft.world.phys.Vec2
 import kotlin.math.atan2
 
 object MovementUtils {
-    fun ClientPlayerEntity.calcMoveYaw(): Double {
+    fun LocalPlayer.calcMoveYaw(): Double {
         return calcMoveYaw(
-            yaw = yaw,
-            moveForward = input.movementForward,
-            moveStrafe = input.movementSideways
+            yaw = yRot,
+            moveForward = input.moveVector.y,
+            moveStrafe = input.moveVector.x
         )
     }
 
@@ -27,17 +29,16 @@ object MovementUtils {
         return normalizeAngle(yaw + moveYaw).toRadian()
     }
 
-    fun GameOptions.resetMove() {
-        forwardKey.isPressed = false
-        backKey.isPressed = false
-        leftKey.isPressed = false
-        rightKey.isPressed = false
+    fun Options.resetMove() {
+        keyUp.isDown = false
+        keyDown.isDown = false
+        keyLeft.isDown = false
+        keyRight.isDown = false
     }
 
-    fun Input.resetMove() {
-        if (pressingForward) pressingForward = false
-        if (pressingBack) pressingBack = false
-        if (pressingLeft) pressingLeft = false
-        if (pressingRight) pressingRight = false
+    fun ClientInput.resetMove() {
+        val previous = keyPresses
+        keyPresses = Input(false, false, false, false, previous.jump(), previous.shift(), previous.sprint())
+        moveVector = Vec2.ZERO
     }
 }

@@ -1,106 +1,39 @@
 package dev.dyzjct.kura.mixin.render;
 
-import dev.dyzjct.kura.util.interfaces.Wrapper;
-import com.mojang.blaze3d.systems.RenderSystem;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import dev.dyzjct.kura.module.modules.client.LoadingMenu;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.SplashOverlay;
-import net.minecraft.resource.ResourceReload;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.Util;
-import net.minecraft.util.math.MathHelper;
-import org.spongepowered.asm.mixin.Final;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.LoadingOverlay;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.Optional;
-import java.util.function.Consumer;
+@Mixin(LoadingOverlay.class)
+public class MixinSplashOverlay {
+    @Unique private static final Identifier KURA_GENSHIN = Identifier.fromNamespaceAndPath("kura", "textures/genshin.png");
+    @Unique private static final Identifier KURA_DEFAULT = Identifier.fromNamespaceAndPath("kura", "textures/kura.png");
+    @Unique private static final Identifier KURA_NULLPOINT = Identifier.fromNamespaceAndPath("kura", "textures/nullpoint.png");
 
-@Mixin(SplashOverlay.class)
-public abstract class MixinSplashOverlay {
-    @Unique
-    private static final Identifier GENSHIN_IMPACT = Identifier.of("kura", "textures/genshin.png");
-    @Unique
-    private static final Identifier Kura = Identifier.of("kura", "textures/kura.png");
-    @Unique
-    private static final Identifier Nullpoint = Identifier.of("kura", "textures/nullpoint.png");
-
-    private static final MinecraftClient mc = Wrapper.getMinecraft();
-    @Final
-    @Shadow
-    private boolean reloading;
-    @Shadow
-    private float progress;
-    @Shadow
-    private long reloadCompleteTime = -1L;
-    @Shadow
-    private long reloadStartTime = -1L;
-    @Final
-    @Shadow
-    private ResourceReload reload;
-    @Final
-    @Shadow
-    private Consumer<Optional<Throwable>> exceptionHandler;
-
-    @Inject(method = "render", at = @At("HEAD"), cancellable = true)
-    public void render(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        if (LoadingMenu.INSTANCE.isDisabled()) return;
-        ci.cancel();
-        renderCustom(context);
-    }
-
-    @Unique
-    public void renderCustom(DrawContext context) {
-        int width = mc.getWindow().getScaledWidth();
-        int height = mc.getWindow().getScaledHeight();
-        long l = Util.getMeasuringTimeMs();
-        if (reloading && reloadStartTime == -1L) {
-            reloadStartTime = l;
+    @WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIFFIIIIIII)V"))
+    private void kura$replaceLogo(GuiGraphicsExtractor context, RenderPipeline pipeline, Identifier texture,
+                                 int x, int y, float u, float v, int width, int height, int regionWidth, int regionHeight,
+                                 int textureWidth, int textureHeight, int tint, Operation<Void> original) {
+        if (!LoadingMenu.INSTANCE.isEnabled()) {
+            original.call(context, pipeline, texture, x, y, u, v, width, height, regionWidth, regionHeight, textureWidth, textureHeight, tint);
+            return;
         }
-
-        float f = reloadCompleteTime > -1L ? (float) (l - reloadCompleteTime) / 1000.0F : -1.0F;
-        float g = reloadStartTime > -1L ? (float) (l - reloadStartTime) / 500.0F : -1.0F;
-
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.depthMask(true);
-        RenderSystem.enableDepthTest();
-
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0f);
-        context.drawTexture(switch ((LoadingMenu.LoadingMenuMode) LoadingMenu.INSTANCE.getMode().getValue()) {
-            case Kura -> Kura;
-            case Nullpoint -> Nullpoint;
-            case GENSHIN_IMPACT -> GENSHIN_IMPACT;
-        }, 0, 0, 0, 0, width, height, width, height);
-
-        float t = this.reload.getProgress();
-        this.progress = MathHelper.clamp(this.progress * 0.95F + t * 0.050000012F, 0.0F, 1.0F);
-
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableBlend();
-
-        if (f >= 2.0F) {
-            mc.setOverlay(null);
-        }
-
-        if (reloadCompleteTime == -1L && reload.isComplete() && (!reloading || g >= 2.0F)) {
-            try {
-                reload.throwException();
-                exceptionHandler.accept(Optional.empty());
-            } catch (Throwable var23) {
-                exceptionHandler.accept(Optional.of(var23));
-            }
-
-            reloadCompleteTime = Util.getMeasuringTimeMs();
-            if (mc.currentScreen != null) {
-                mc.currentScreen.init(mc, width, height);
-            }
-        }
+        if (v != 0f) return;
+        Identifier background = switch ((LoadingMenu.LoadingMenuMode) LoadingMenu.INSTANCE.getMode().getValue()) {
+            case Kura -> KURA_DEFAULT;
+            case Nullpoint -> KURA_NULLPOINT;
+            case GENSHIN_IMPACT -> KURA_GENSHIN;
+        };
+        int guiWidth = context.guiWidth();
+        int guiHeight = context.guiHeight();
+        context.blit(RenderPipelines.GUI_TEXTURED, background, 0, 0, 0f, 0f, guiWidth, guiHeight, guiWidth, guiHeight, tint);
     }
 }

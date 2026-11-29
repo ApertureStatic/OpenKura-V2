@@ -5,18 +5,10 @@ import dev.dyzjct.kura.util.player.KeyboardUtils
 
 class KeyArgument(index: Int) : Argument<Int>(index) {
     override fun complete(input: String): List<String> {
-        return listOf("[Key]")
+        return KeyboardUtils.bindNames.filter { it.startsWith(input, ignoreCase = true) }
     }
 
-    override fun convertToType(input: String): Int {
-        val keyCode = dev.dyzjct.kura.util.player.KeyboardUtils.parseToKeyCode(input.uppercase())
-
-        if (keyCode == -1) {
-            throw Exception("Unknown key name")
-        }
-
-        return keyCode
-    }
+    override fun convertToType(input: String): Int? = KeyboardUtils.parseToKeyCode(input).takeIf { it >= 0 }
 
     override fun toString(): String {
         return "[Key]"

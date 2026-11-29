@@ -1,5 +1,6 @@
 package dev.dyzjct.kura.event.events.input
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.dyzjct.kura.event.eventbus.Event
 import dev.dyzjct.kura.event.eventbus.EventBus
 import dev.dyzjct.kura.event.eventbus.IEventPosting
@@ -8,11 +9,11 @@ class MouseClickEvent(
     actionCode: Int,
     val buttonCode: Int
 ) : Event, IEventPosting by Companion {
-    val action = if (actionCode == 0) MouseAction.RELEASE else MouseAction.PRESS
+    val action = if (actionCode == InputConstants.RELEASE) MouseAction.RELEASE else MouseAction.PRESS
     val button = when (buttonCode) {
-        0 -> MouseButton.LEFT
-        1 -> MouseButton.RIGHT
-        2 -> MouseButton.MIDDLE
+        InputConstants.MOUSE_BUTTON_LEFT -> MouseButton.LEFT
+        InputConstants.MOUSE_BUTTON_RIGHT -> MouseButton.RIGHT
+        InputConstants.MOUSE_BUTTON_MIDDLE -> MouseButton.MIDDLE
         else -> MouseButton.UNKNOWN
     }
 

@@ -5,8 +5,8 @@ import dev.dyzjct.kura.util.math.scale
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.util.animation.Easing
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Box
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.AABB
 import java.awt.Color
 import java.util.concurrent.ConcurrentHashMap
 
@@ -31,7 +31,7 @@ object PlaceRender : Module(
                     } else {
                         val scale = Easing.IN_EXPO.dec(Easing.toDelta(time, fadeLength.value))
                         val renderer = ESPRenderer()
-                        var box = Box(pos)
+                        var box = AABB(pos)
                         when (mode.value) {
                             Mode.Fade -> box = box.scale(1.0)
                             Mode.Glide -> box = box.scale(scale.toDouble())

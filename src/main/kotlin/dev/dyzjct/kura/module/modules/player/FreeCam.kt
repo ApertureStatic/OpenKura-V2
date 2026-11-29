@@ -1,14 +1,17 @@
 package dev.dyzjct.kura.module.modules.player
 
-import dev.dyzjct.kura.util.concurrent.runSafe
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.event.events.input.KeyboardInputEvent
 import dev.dyzjct.kura.manager.RotationManager.addRotations
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.util.interfaces.tickDelta
-import dev.dyzjct.kura.util.math.MathUtils
 import dev.dyzjct.kura.util.math.MathUtil
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.world.entity.player.Input
+import net.minecraft.world.phys.Vec2
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -31,41 +34,55 @@ object FreeCam : Module(
     private var prevFakeX = 0.0
     private var prevFakeY = 0.0
     private var prevFakeZ = 0.0
+    private var previousSmartCull: Boolean? = null
+    private var cameraLevel: ClientLevel? = null
+    val cameraActive get() = isEnabled && cameraLevel != null && mc.level === cameraLevel
 
 
     override fun onEnable() {
-        runSafe {
-            mc.chunkCullingEnabled = false
+        val level = mc.level ?: return
+        val player = mc.player ?: return
+        cameraLevel = level
+        if (previousSmartCull == null) previousSmartCull = mc.smartCull
+        mc.smartCull = false
 
-            fakePitch = player.pitch
-            fakeYaw = player.yaw
+        fakePitch = player.xRot
+        fakeYaw = player.yRot
 
-            prevFakePitch = fakePitch
-            prevFakeYaw = fakeYaw
+        prevFakePitch = fakePitch
+        prevFakeYaw = fakeYaw
 
-            fakeX = player.x
-            fakeY = player.y + player.getEyeHeight(mc.player!!.pose)
-            fakeZ = player.z
+        fakeX = player.x
+        fakeY = player.eyeY
+        fakeZ = player.z
 
-            prevFakeX = fakeX
-            prevFakeY = fakeY
-            prevFakeZ = fakeZ
-        }
+        prevFakeX = fakeX
+        prevFakeY = fakeY
+        prevFakeZ = fakeZ
     }
 
 
     override fun onDisable() {
-        mc.chunkCullingEnabled = true
+        cameraLevel = null
+        previousSmartCull?.let { mc.smartCull = it }
+        previousSmartCull = null
     }
 
     init {
+        ClientPlayConnectionEvents.DISCONNECT.register { _, _ -> safeDisable() }
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register { _, level ->
+            if (cameraLevel !== level) safeDisable()
+        }
+
         onMotion {
-            if (rotate && mc.crosshairTarget != null && mc.crosshairTarget!!.pos != null) {
-                addRotations(mc.crosshairTarget!!.pos)
+            if (!cameraActive) return@onMotion
+            if (rotate && mc.hitResult != null && mc.hitResult!!.location != null) {
+                addRotations(mc.hitResult!!.location)
             }
         }
 
         safeEventListener<KeyboardInputEvent> {
+            if (!cameraActive) return@safeEventListener
             val motion: DoubleArray = directionSpeed(speed)
 
             prevFakeX = fakeX
@@ -75,21 +92,20 @@ object FreeCam : Module(
             fakeX += motion[0]
             fakeZ += motion[1]
 
-            if (mc.options.jumpKey.isPressed) fakeY += hspeed
+            if (mc.options.keyJump.isDown) fakeY += hspeed
 
-            if (mc.options.sneakKey.isPressed) fakeY -= hspeed
+            if (mc.options.keyShift.isDown) fakeY -= hspeed
 
-            player.input.movementForward = 0.0f
-            player.input.movementSideways = 0.0f
-            player.input.jumping = false
-            player.input.sneaking = false
+            player.input.moveVector = Vec2.ZERO
+            player.input.keyPresses = Input.EMPTY
         }
         onRender3D {
+            if (!cameraActive) return@onRender3D
             prevFakeYaw = fakeYaw
             prevFakePitch = fakePitch
 
-            fakeYaw = player.yaw
-            fakePitch = player.pitch
+            fakeYaw = player.yRot
+            fakePitch = player.xRot
         }
     }
 
@@ -114,9 +130,10 @@ object FreeCam : Module(
     }
 
     private fun directionSpeed(speed: Double): DoubleArray {
-        var forward = mc.player!!.input.movementForward
-        var side = mc.player!!.input.movementSideways
-        var yaw = mc.player!!.prevYaw + (mc.player!!.getYaw() - mc.player!!.prevYaw) * mc.tickDelta
+        var forward = mc.player!!.input.moveVector.y
+        var side = mc.player!!.input.moveVector.x
+        val player = mc.player ?: return DoubleArray(2)
+        var yaw = player.yRotO + (player.yRot - player.yRotO) * mc.tickDelta
         if (forward != 0.0f) {
             if (side > 0.0f) {
                 yaw += (if ((forward > 0.0f)) -45 else 45).toFloat()

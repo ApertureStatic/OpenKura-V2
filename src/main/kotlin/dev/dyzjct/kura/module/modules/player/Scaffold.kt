@@ -1,8 +1,8 @@
 package dev.dyzjct.kura.module.modules.player
 
+import dev.dyzjct.kura.util.world.placeBlock
 import dev.dyzjct.kura.util.world.BlockUtil
 import dev.dyzjct.kura.util.world.BlockUtil.checkNearBlocksExtended
-import dev.dyzjct.kura.util.entity.EntityUtils.spoofSneak
 import dev.dyzjct.kura.util.inventory.slot.firstItem
 import dev.dyzjct.kura.util.inventory.slot.hotbarSlots
 import dev.dyzjct.kura.util.math.toVec3dCenter
@@ -13,19 +13,16 @@ import dev.dyzjct.kura.event.events.player.PlayerMoveEvent
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.hud.SpeedHUD.speed
-import dev.dyzjct.kura.module.modules.render.PlaceRender
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine
 import dev.dyzjct.kura.system.render.graphic.Render3DEngine
 import dev.dyzjct.kura.util.time.TimerUtils
-import dev.dyzjct.kura.util.extension.fastPos
-import dev.dyzjct.kura.util.extension.sendSequencedPacket
+import dev.dyzjct.kura.util.world.getHitVec
+import net.minecraft.world.phys.BlockHitResult
 import dev.dyzjct.kura.util.inventory.HotbarSlot
 import dev.dyzjct.kura.util.player.RotationUtils.getRotationToVec2f
-import net.minecraft.item.BlockItem
-import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket
-import net.minecraft.util.Hand
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Box
+import net.minecraft.world.item.BlockItem
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.AABB
 import java.awt.Color
 
 object Scaffold : Module(name = "Scaffold", category = Category.PLAYER) {
@@ -34,7 +31,6 @@ object Scaffold : Module(name = "Scaffold", category = Category.PLAYER) {
     private var strictRotate by bsetting("StrictRotate", false).isTrue(rotate)
     private var rotateSide by bsetting("RotateSide", false).isTrue(rotate)
     private var allowShift by bsetting("AllowShift", false)
-    private var spoofSneak by bsetting("SpoofSneak", true)
     private var tower by bsetting("Tower", true)
     private var telly by bsetting("Telly", false)
     private var tellyTick by isetting("TellyTick", 300, 100, 500).isTrue { telly }
@@ -64,8 +60,8 @@ object Scaffold : Module(name = "Scaffold", category = Category.PLAYER) {
         onMotion { event ->
             if (player.onGround) {
                 if (speed() > 20) {
-                    player.velocity.x = 0.0
-                    player.velocity.z = 0.0
+                    player.deltaMovement.x = 0.0
+                    player.deltaMovement.z = 0.0
                 }
                 tellyTickTimer.reset()
             }
@@ -87,13 +83,13 @@ object Scaffold : Module(name = "Scaffold", category = Category.PLAYER) {
                         return@onMotion
                     }
                     currentblock = null
-                    if (player.isSneaking && !allowShift) return@onMotion
+                    if (player.isShiftKeyDown && !allowShift) return@onMotion
 
-                    val pos = player.blockPos.down()
+                    val pos = player.blockPosition().below()
 
-                    if (!world.getBlockState(pos).isReplaceable) return@onMotion
+                    if (!world.getBlockState(pos).canBeReplaced()) return@onMotion
                     checkNearBlocksExtended(pos)?.let {
-                        if (lastPos == null || it.position.y <= lastPos!!.y || it.position == lastPos!!.up() || !telly) currentblock =
+                        if (lastPos == null || it.position.y <= lastPos!!.y || it.position == lastPos!!.above() || !telly) currentblock =
                             it
                     } ?: return@onMotion
 
@@ -102,13 +98,13 @@ object Scaffold : Module(name = "Scaffold", category = Category.PLAYER) {
                     } ?: return@onMotion
                     if (world.getBlockCollisions(
                             player,
-                            player.boundingBox.expand(-0.2, 0.0, -0.2).offset(0.0, -0.5, 0.0)
+                            player.boundingBox.inflate(-0.2, 0.0, -0.2).move(0.0, -0.5, 0.0)
                         ).iterator().hasNext()
                     ) return@onMotion
-                    if (player.input.jumping && tower) {
-                        player.velocityDirty = true
+                    if (player.input.keyPresses.jump() && tower) {
+                        player.needsSync = true
                         if (++towerTick < 10) {
-                            player.jump()
+                            player.jumpFromGround()
                         } else {
                             towerTick = 0
                         }
@@ -118,36 +114,15 @@ object Scaffold : Module(name = "Scaffold", category = Category.PLAYER) {
                 StageType.END -> {
                     currentblock?.let { currentblock ->
                         spoofSlot?.let { slot ->
-                            lastPos?.let {
-                                if (rotate.value) {
-                                    event.setRotation(
-                                        getRotationToVec2f(it.toVec3dCenter()).x,
-                                        getRotationToVec2f(it.toVec3dCenter()).y
+                            dev.dyzjct.kura.manager.HotbarManager.run {
+                                spoofHotbar(slot) {
+                                    placeBlock(
+                                        BlockHitResult(getHitVec(currentblock.position, currentblock.facing),
+                                            currentblock.facing, currentblock.position, false),
+                                        rotate = rotate.value,
+                                        renderPos = if (ignorer) null else currentblock.position.relative(currentblock.facing)
                                     )
                                 }
-                            }
-                            val oldSlot = player.inventory.selectedSlot
-                            player.inventory.selectedSlot = slot.hotbarSlot
-                            fun place() {
-                                sendSequencedPacket(world) {
-                                    fastPos(
-                                        currentblock.position,
-                                        face = currentblock.facing,
-                                        sequence = it,
-                                        render = false
-                                    )
-                                }
-                                connection.sendPacket(HandSwingC2SPacket(Hand.MAIN_HAND))
-                                if (!ignorer) {
-                                    PlaceRender.renderBlocks[currentblock.position.offset(currentblock.facing)] =
-                                        System.currentTimeMillis()
-                                }
-                                player.inventory.selectedSlot = oldSlot
-                            }
-                            if (spoofSneak) player.spoofSneak {
-                                place()
-                            } else {
-                                place()
                             }
                         }
                     }
@@ -164,11 +139,11 @@ object Scaffold : Module(name = "Scaffold", category = Category.PLAYER) {
                 currentblock?.let {
                     Render3DEngine.drawFilledBox(
                         event.matrices,
-                        Box(it.position.offset(it.facing)),
+                        AABB(it.position.relative(it.facing)),
                         Render2DEngine.injectAlpha(color, color.alpha)
                     )
                     Render3DEngine.drawBoxOutline(
-                        Box(it.position.offset(it.facing)),
+                        AABB(it.position.relative(it.facing)),
                         Render2DEngine.injectAlpha(color, color.alpha),
                         2f
                     )
@@ -178,7 +153,7 @@ object Scaffold : Module(name = "Scaffold", category = Category.PLAYER) {
     }
 
     private fun SafeClientEvent.isOffsetBBEmpty(x: Double, z: Double): Boolean {
-        return !world.getBlockCollisions(player, player.boundingBox.expand(-0.1, 0.0, -0.1).offset(x, -2.0, z))
+        return !world.getBlockCollisions(player, player.boundingBox.inflate(-0.1, 0.0, -0.1).move(x, -2.0, z))
             .iterator().hasNext()
     }
 
@@ -186,7 +161,7 @@ object Scaffold : Module(name = "Scaffold", category = Category.PLAYER) {
         var x = event.vec.x
         val y = event.vec.y
         var z = event.vec.z
-        if (player.isOnGround && !player.noClip) {
+        if (player.onGround() && !player.noPhysics) {
             val increment = 0.05
             while (x != 0.0 && isOffsetBBEmpty(x, 0.0)) {
                 if (x < increment && x >= -increment) {
@@ -233,10 +208,10 @@ object Scaffold : Module(name = "Scaffold", category = Category.PLAYER) {
         var n = 36
         var n2 = 0
         while (n < 45) {
-            if (!player.inventory.getStack(if (n >= 36) n - 36 else n).isEmpty) {
-                val itemStack = player.inventory.getStack(if (n >= 36) n - 36 else n)
+            if (!player.inventory.getItem(if (n >= 36) n - 36 else n).isEmpty) {
+                val itemStack = player.inventory.getItem(if (n >= 36) n - 36 else n)
                 if (itemStack.item is BlockItem) {
-                    if ((itemStack.item as BlockItem).block.defaultState.isSolid) n2 += itemStack.count
+                    if ((itemStack.item as BlockItem).block.defaultBlockState().isSolid) n2 += itemStack.count
                 }
             }
             n++

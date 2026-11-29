@@ -1,106 +1,103 @@
 package dev.dyzjct.kura.mixin.chat;
 
-import dev.dyzjct.kura.event.events.chat.MessageSentEvent;
-import dev.dyzjct.kura.util.interfaces.Wrapper;
-import dev.dyzjct.kura.util.chat.ChatUtil;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.dyzjct.kura.Kura;
 import dev.dyzjct.kura.command.CommandManager;
+import dev.dyzjct.kura.event.events.chat.MessageSentEvent;
 import dev.dyzjct.kura.gui.chat.GuiChat;
+import dev.dyzjct.kura.module.hud.CommandHUD;
 import dev.dyzjct.kura.module.modules.misc.ChatSuffix;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.ChatScreen;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
-import net.minecraft.util.StringHelper;
-import org.apache.commons.lang3.StringUtils;
-import org.jetbrains.annotations.NotNull;
+import dev.dyzjct.kura.util.chat.ChatUtil;
+import kotlin.Unit;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ChatScreen.class)
-public class MixinChatScreen extends Screen {
-    @Shadow
-    public String chatLastMessage;
-    @Shadow
-    public int messageHistoryIndex;
-    @Shadow
-    protected TextFieldWidget chatField;
+public abstract class MixinChatScreen extends Screen {
+    @Shadow private String historyBuffer;
+    @Shadow private int historyPos;
+    @Shadow protected EditBox input;
+    @Shadow public abstract String normalizeChatMessage(String message);
 
-    protected MixinChatScreen(Text title) {
+    protected MixinChatScreen(Component title) {
         super(title);
     }
 
-    @Shadow
-    public String normalize(String message) {
-        return StringHelper.truncateChat(StringUtils.normalizeSpace(message.trim()));
+    @Inject(method = "init", at = @At("RETURN"))
+    private void kura$onChatInit(CallbackInfo info) {
+        CommandHUD.INSTANCE.onChatInit((ChatScreen) (Object) this, input, font, width, height, widget -> {
+            addWidget(widget);
+            return Unit.INSTANCE;
+        });
     }
 
-    @Inject(method = "keyPressed", at = @At(value = "RETURN"), cancellable = true)
-    public void onKeyPressed(int keyCode, int scanCode, int modifiers, CallbackInfoReturnable<Boolean> cir) {
-        Screen currentScreen = Wrapper.getMinecraft().currentScreen;
-        if (currentScreen instanceof ChatScreen && !(currentScreen instanceof GuiChat)) {
-            if (chatField.getText().startsWith(Kura.Companion.getCommandPrefix().getValue())) {
-                Wrapper.getMinecraft().setScreen(new GuiChat(chatField.getText(), chatLastMessage, messageHistoryIndex));
-                cir.setReturnValue(false);
-            }
+    @ModifyArg(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V"), index = 2)
+    private int kura$adjustChatBackground(int right) {
+        return CommandHUD.INSTANCE.isBesideActive() ? Math.max(22, CommandHUD.INSTANCE.getChatBarRightEdge()) : right;
+    }
+
+    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    private void kura$extractCommandBar(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo info) {
+        CommandHUD.INSTANCE.renderCommandBar(context, mouseX, mouseY, delta);
+    }
+
+    @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
+    private void kura$chatClick(MouseButtonEvent event, boolean doubleClick, CallbackInfoReturnable<Boolean> info) {
+        if (CommandHUD.INSTANCE.handleMouseClicked((ChatScreen) (Object) this, input, event.x(), event.y(), event.button())) {
+            info.setReturnValue(true);
         }
     }
 
+    @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
+    private void kura$beforeChatKey(KeyEvent event, CallbackInfoReturnable<Boolean> info) {
+        if (CommandHUD.INSTANCE.handleKeyPressed(event.key(), event.keycode(), event.modifiers())) info.setReturnValue(true);
+    }
 
-    /**
-     * @author nigger
-     * @reason FUCK EVENT MANAGER
-     */
-    @Overwrite
-    public void sendMessage(@NotNull String message, boolean addToHistory) {
-        if (message.startsWith(Kura.Companion.getCommandPrefix().getValue())) {
-            //ChatUtil.INSTANCE.sendMessage("Command Debug!");
-            try {
-                if (MinecraftClient.getInstance().inGameHud != null && MinecraftClient.getInstance().inGameHud.getChatHud() != null) {
-                    MinecraftClient.getInstance().inGameHud.getChatHud().addToMessageHistory(message);
-                }
-                if (message.length() > 1) {
-//                    CommandManager.INSTANCE.callCommand(message.substring(Command.getCommandPrefix().length() - 1));
-                    String errorMessage = CommandManager.INSTANCE.invoke(message);
-                    if (errorMessage != null) {
-                        ChatUtil.INSTANCE.sendErrorMessage(errorMessage);
-                    }
-                } else {
-                    ChatUtil.INSTANCE.sendWarnMessage("Please enter a command.");
-                }
-            } catch (Exception e) {
-                e.printStackTrace();
+    @Inject(method = "keyPressed", at = @At("RETURN"), cancellable = true)
+    private void kura$afterChatKey(KeyEvent event, CallbackInfoReturnable<Boolean> info) {
+        if (minecraft.gui.screen() != (Object) this || (Object) this instanceof GuiChat) return;
+        if (input.isFocused() && input.getValue().startsWith(Kura.Companion.getCommandPrefix().getValue())) {
+            minecraft.gui.setScreen(new GuiChat(input.getValue(), historyBuffer, historyPos));
+            info.setReturnValue(true);
+        }
+    }
+
+    @Inject(method = "removed", at = @At("HEAD"))
+    private void kura$chatRemoved(CallbackInfo info) {
+        CommandHUD.INSTANCE.onChatRemoved();
+    }
+
+    @WrapMethod(method = "handleChatInput")
+    private void kura$handleChatInput(String message, boolean addToHistory, Operation<Void> original) {
+        String normalized = normalizeChatMessage(message);
+        if (normalized.isEmpty()) return;
+        String prefix = Kura.Companion.getCommandPrefix().getValue();
+        if (!prefix.isEmpty() && normalized.startsWith(prefix)) {
+            if (addToHistory) minecraft.gui.hud.getChat().addRecentChat(normalized);
+            if (normalized.equals(prefix)) {
+                ChatUtil.INSTANCE.sendWarnMessage("Please enter a command.");
+            } else {
+                String error = CommandManager.INSTANCE.invoke(normalized);
+                if (error != null) ChatUtil.INSTANCE.sendErrorMessage(error);
             }
-            chatField.setText("");
-            chatField.setFocused(false);
-            chatField.setEditable(false);
             return;
         }
-        if ((message = this.normalize(message)).isEmpty()) {
-            return;
-        }
-        MessageSentEvent messageSentEvent = new MessageSentEvent(message);
+        MessageSentEvent event = new MessageSentEvent(normalized);
         if (ChatSuffix.INSTANCE.getDebug().getValue()) ChatUtil.INSTANCE.sendMessage("MessageSentEvent Posted!!");
-        messageSentEvent.post();
-        if (messageSentEvent.getCancelled()) {
-            return;
-        }
-        if (client != null) {
-            if (addToHistory && client.inGameHud != null && client.inGameHud.getChatHud() != null) {
-                this.client.inGameHud.getChatHud().addToMessageHistory(message);
-            }
-            if (client.player != null && client.getNetworkHandler() != null) {
-                if (messageSentEvent.getMessage().startsWith("/")) {
-                    this.client.player.networkHandler.sendChatCommand(messageSentEvent.getMessage().substring(1));
-                } else {
-                    this.client.player.networkHandler.sendChatMessage(messageSentEvent.getMessage());
-                }
-            }
-        }
+        event.post();
+        if (!event.getCancelled()) original.call(event.getMessage(), addToHistory);
     }
 }

@@ -4,7 +4,7 @@ import dev.dyzjct.kura.KuraIdentifier
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.util.interfaces.DisplayEnum
-import net.minecraft.util.Identifier
+import net.minecraft.resources.Identifier
 
 object MainMenu : Module(
     name = "MainMenu",

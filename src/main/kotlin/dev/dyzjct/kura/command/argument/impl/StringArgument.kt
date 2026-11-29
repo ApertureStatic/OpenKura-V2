@@ -10,17 +10,18 @@ class StringArgument(
     private val ignoreCase: Boolean
 ) : Argument<String>(index), Alias {
     override fun complete(input: String): List<String>? {
-        return if (name.startsWith(input)) {
-            listOf(name)
-        } else {
-            alias.filter {
+        return buildList {
+            if (name.startsWith(input, ignoreCase)) {
+                add(name)
+            }
+            alias.filterTo(this) {
                 it.startsWith(input, ignoreCase)
             }
         }
     }
 
     override fun convertToType(input: String): String? {
-        return if (input.equals(name, ignoreCase) || alias.contains(input)) {
+        return if (input.equals(name, ignoreCase) || alias.any { it.equals(input, ignoreCase) }) {
             input
         } else {
             null

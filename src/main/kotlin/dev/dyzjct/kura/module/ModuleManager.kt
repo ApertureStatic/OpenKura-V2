@@ -1,6 +1,9 @@
 package dev.dyzjct.kura.module
 
-import dev.dyzjct.kura.util.concurrent.IOScope
+import com.mojang.blaze3d.platform.InputConstants
+import dev.dyzjct.kura.gui.clickgui.GuiScreen
+import dev.dyzjct.kura.util.player.KeyboardUtils
+import net.minecraft.client.Minecraft
 import dev.dyzjct.kura.util.math.DamageCalculator
 import dev.dyzjct.kura.Kura
 import dev.dyzjct.kura.event.eventbus.AlwaysListening
@@ -10,14 +13,13 @@ import dev.dyzjct.kura.event.events.input.BindEvent
 import dev.dyzjct.kura.module.hud.*
 import dev.dyzjct.kura.module.modules.client.*
 import dev.dyzjct.kura.module.modules.combat.*
-import dev.dyzjct.kura.module.modules.crystal.AutoCrystal
+import dev.dyzjct.kura.module.modules.crystal.AutoCrystalLite
 import dev.dyzjct.kura.module.modules.misc.*
 import dev.dyzjct.kura.module.modules.movement.*
 import dev.dyzjct.kura.module.modules.player.*
 import dev.dyzjct.kura.module.modules.render.*
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
-import kotlinx.coroutines.async
-import net.minecraft.client.gui.DrawContext
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.stream.Collectors
 
@@ -25,23 +27,28 @@ object ModuleManager : AlwaysListening {
     private var sortedModules = CopyOnWriteArrayList<AbstractModule>()
     val moduleList = CopyOnWriteArrayList<AbstractModule>()
 
+    // A GUI shortcut consumes its repeat/release too. Holds belong to the original press, not the current bind.
+    private val pressedBinds = mutableMapOf<Int, Boolean>()
+    private val heldModules = mutableMapOf<AbstractModule, Int>()
+
     init {
         listener<TickEvent.Pre>(true) {
             sortModules()
-            moduleList.forEach {
-                if (it.bind == -1) {
-                    it.bind = 0
-                }
-            }
+            updateBinds()
         }
     }
 
 
+    private var initialized = false
+
     fun init() {
+        if (initialized) return
         loadModules()
         loadHUDs()
         moduleList.sortWith(Comparator.comparing { it.moduleName })
-        Kura.logger.info("Module Initialised")
+        moduleList.filter { it.alwaysEnable}.forEach { it.enable() }
+        initialized = true
+        Kura.logger.info("Registered ${moduleList.size} modules and HUDs")
     }
 
     fun getToggleList(): ArrayList<Module> {
@@ -59,18 +66,18 @@ object ModuleManager : AlwaysListening {
         registerModule(UiSetting)
         registerModule(Cape)
         registerModule(LoadingMenu)
-        registerModule(Sound)
         registerModule(CombatSystem)
-        registerModule(MainMenu)
     }
 
     private fun loadCategoryCombat() {
         registerModule(AutoReplenish)
+        registerModule(AntiRegear)
         registerModule(AutoOffHand)
         registerModule(Surround)
         registerModule(HoleFiller)
         registerModule(AnchorAura)
         registerModule(AutoTrap)
+        registerModule(LogTrap)
         registerModule(FastUse)
         registerModule(HoleSnap)
         registerModule(SelfTrap)
@@ -78,16 +85,17 @@ object ModuleManager : AlwaysListening {
         registerModule(KillAura)
 //        registerModule(BedAura)
         registerModule(ManualCev)
-        registerModule(AutoWeb)
-        registerModule(HolePush)
-        registerModule(Burrow)
         registerModule(HeadTrap)
         registerModule(HoleMiner)
+        registerModule(HolePush)
+        registerModule(PistonCrystalLite)
+        registerModule(Burrow)
         registerModule(PearlFucker)
         registerModule(MainHandTotem)
     }
 
     private fun loadCategoryMisc() {
+        registerModule(FastWeb)
         registerModule(FakePlayer)
         registerModule(AutoReconnect)
         registerModule(AutoRespawn)
@@ -100,20 +108,19 @@ object ModuleManager : AlwaysListening {
         registerModule(PearlClip)
         registerModule(Spammer)
         registerModule(PacketLogger)
-        registerModule(Clip)
-        registerModule(AutoDupe)
+        registerModule(AntiPush)
     }
 
     private fun loadCategoryMovement() {
         registerModule(Velocity)
         registerModule(Strafe)
         registerModule(Speed)
+        registerModule(AutoWalk)
         registerModule(Sprint)
         registerModule(Step)
         registerModule(GUIMove)
         registerModule(NoSlowDown)
         registerModule(ElytraFly)
-        registerModule(FastWeb)
         registerModule(Blink)
         registerModule(Flight)
     }
@@ -121,17 +128,16 @@ object ModuleManager : AlwaysListening {
     private fun loadCategoryPlayer() {
         registerModule(PacketMine)
         registerModule(AutoArmor)
+        registerModule(AutoSupply)
         registerModule(NoEntityTrace)
         registerModule(NoRotate)
         registerModule(Timer)
         registerModule(Reach)
         registerModule(BetterEat)
         registerModule(Scaffold)
-        registerModule(NoFall)
         registerModule(FreeCam)
-        registerModule(HitboxDesync)
         registerModule(AntiMinePlace)
-        registerModule(AntiHunger)
+        registerModule(NoFall)
     }
 
     private fun loadCategoryRender() {
@@ -155,6 +161,7 @@ object ModuleManager : AlwaysListening {
         registerModule(Aspect)
         registerModule(Xray)
         registerModule(PopChams)
+        registerModule(PredictionChams)
         registerModule(Zoom)
         registerModule(AnimationRemover)
     }
@@ -166,9 +173,8 @@ object ModuleManager : AlwaysListening {
         loadCategoryMovement()
         loadCategoryRender()
         loadCategoryPlayer()
-        registerModule(AutoCrystal)
+        registerModule(AutoCrystalLite)
         DamageCalculator
-        getModules().sortedWith(Comparator.comparing { it.moduleName })
     }
 
     private fun loadHUDs() {
@@ -181,13 +187,14 @@ object ModuleManager : AlwaysListening {
         registerModule(RamHUD)
         registerModule(ServerHUD)
         registerModule(SpeedHUD)
+        registerModule(TimerHUD)
         registerModule(PlayerListHUD)
         registerModule(TpsHUD)
         registerModule(WaterMarkHUD)
         registerModule(Image)
         registerModule(NotificationHUD)
         registerModule(TargetHUD)
-        getModules().sortedWith(Comparator.comparing { it.moduleName })
+        registerModule(CommandHUD)
     }
 
     @Suppress("UNUSED")
@@ -199,8 +206,11 @@ object ModuleManager : AlwaysListening {
         }
     }
 
-    private fun registerModule(module: AbstractModule) = runCatching {
-        IOScope.async { moduleList.add(module) }
+    private fun registerModule(module: AbstractModule) {
+        check(module.moduleName.isNotBlank() && moduleList.none { it.moduleName.equals(module.moduleName, true) }) {
+            "Invalid or duplicate module name: ${module.moduleName}"
+        }
+        moduleList.add(module)
     }
 
     @JvmStatic
@@ -256,30 +266,60 @@ object ModuleManager : AlwaysListening {
         return NullHUD
     }
 
-    fun onKeyPressed(key: Int, action: Int): Boolean {
-        if (key == 0) {
-            return false
+    fun releaseAllBinds() {
+        pressedBinds.keys.toList().forEach(::releaseBind)
+    }
+
+    private fun updateBinds() {
+        if (pressedBinds.isEmpty()) return
+        val mc = Minecraft.getInstance()
+        if (!mc.isWindowActive || mc.player == null || mc.level == null) {
+            releaseAllBinds()
+            return
         }
+        pressedBinds.keys.filterNot(KeyboardUtils::isDown).forEach(::releaseBind)
+        for (module in heldModules.filter { (module, key) -> key != module.bind || !module.holdToEnable || !module.isEnabled }.keys) {
+            heldModules.remove(module)
+            module.safeDisable()
+        }
+    }
 
-        moduleList.forEach {
-            if (it.bind == key) {
-                if (action == 1) {
-                    if (it.holdToEnable) {
-                        it.enable()
-                    } else {
-                        it.toggle()
-                    }
-                } else if (it.holdToEnable && action == 0) {
-                    it.disable()
-                }
+    private fun releaseBind(key: Int): Boolean {
+        val consumed = pressedBinds.remove(key) ?: return false
+        for (module in heldModules.filterValues { it == key }.keys) {
+            heldModules.remove(module)
+            module.safeDisable()
+        }
+        return consumed
+    }
 
-                if (it is ClickGui || it is HUDEditor) {
-                    return true
-                }
+    fun onBindInput(key: Int, action: Int, allowPress: Boolean): Boolean {
+        if (key <= 0) return false
+        if (action == InputConstants.RELEASE) return releaseBind(key)
+        pressedBinds[key]?.let { return it }
+        val mc = Minecraft.getInstance()
+        if (!mc.isWindowActive) return false
+        val screen = mc.gui.screen() as? GuiScreen
+        if (screen?.binding != null) {
+            if (action == InputConstants.PRESS) {
+                screen.captureBind(key)
+                pressedBinds[key] = true
+            }
+            return true
+        }
+        if (!allowPress || action != InputConstants.PRESS) return false
+        val matches = moduleList.filter { it.bind == key && !it.alwaysEnable }
+        if (matches.isEmpty()) return false
+        val gui = matches.firstOrNull { it is ClickGui || it is HUDEditor }
+        pressedBinds[key] = gui != null
+        for (module in gui?.let(::listOf) ?: matches) {
+            if (!module.holdToEnable) module.toggle()
+            else if (!module.isEnabled) {
+                heldModules[module] = key
+                module.enable()
             }
         }
-
-        return false
+        return gui != null
     }
 
     fun onLogout() {
@@ -290,7 +330,10 @@ object ModuleManager : AlwaysListening {
         }
     }
 
-    fun onRenderHUD(context: DrawContext) {
+    fun onRenderHUD(context: GuiGraphicsExtractor) {
+        if (dev.dyzjct.kura.util.interfaces.Wrapper.minecraft.gui.screen() is dev.dyzjct.kura.gui.clickgui.HudEditorScreen) {
+            return
+        }
         hudModules.forEach {
             if (it.isEnabled) {
                 it.renderDelegateOnGame(context)

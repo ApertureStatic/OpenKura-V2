@@ -1,185 +1,140 @@
-accessWidener	v1	named
+accessWidener	v2	official
 
-accessible class net/minecraft/client/render/BackgroundRenderer$StatusEffectFogModifier
+accessible	field	net/minecraft/client/gui/GuiGraphicsExtractor	guiRenderState	Lnet/minecraft/client/renderer/state/gui/GuiRenderState;
+accessible	field	net/minecraft/client/gui/GuiGraphicsExtractor	scissorStack	Lnet/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack;
+accessible	class	net/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack
 
-accessible method net/minecraft/util/Identifier <init> (Ljava/lang/String;Ljava/lang/String;)V
+accessible	field	net/minecraft/client/player/ClientInput	moveVector	Lnet/minecraft/world/phys/Vec2;
 
-accessible field net/minecraft/client/MinecraftClient itemUseCooldown I
-mutable field net/minecraft/client/MinecraftClient itemUseCooldown I
-accessible field net/minecraft/client/MinecraftClient session Lnet/minecraft/client/session/Session;
-mutable field net/minecraft/client/MinecraftClient session Lnet/minecraft/client/session/Session;
-accessible field net/minecraft/client/MinecraftClient sessionService Lcom/mojang/authlib/minecraft/MinecraftSessionService;
-mutable field net/minecraft/client/MinecraftClient sessionService Lcom/mojang/authlib/minecraft/MinecraftSessionService;
-accessible field net/minecraft/client/MinecraftClient renderTickCounter Lnet/minecraft/client/render/RenderTickCounter$Dynamic;
-mutable field net/minecraft/client/MinecraftClient renderTickCounter Lnet/minecraft/client/render/RenderTickCounter$Dynamic;
+accessible	field	net/minecraft/client/Minecraft	rightClickDelay	I
+mutable	field	net/minecraft/client/Minecraft	rightClickDelay	I
+accessible	field	net/minecraft/client/Minecraft	user	Lnet/minecraft/client/User;
+mutable	field	net/minecraft/client/Minecraft	user	Lnet/minecraft/client/User;
+accessible	field	net/minecraft/client/Minecraft	deltaTracker	Lnet/minecraft/client/DeltaTracker$Timer;
+mutable	field	net/minecraft/client/Minecraft	deltaTracker	Lnet/minecraft/client/DeltaTracker$Timer;
 
-accessible field net/minecraft/client/render/RenderTickCounter$Dynamic tickTime F
-mutable field net/minecraft/client/render/RenderTickCounter$Dynamic tickTime F
+accessible	method	net/minecraft/world/entity/LivingEntity	updatingUsingItem	()V
 
-accessible method net/minecraft/entity/LivingEntity tickActiveItemStack ()V
+accessible	field	net/minecraft/world/entity/projectile/FireworkRocketEntity	attachedToEntity	Lnet/minecraft/world/entity/LivingEntity;
+accessible	field	net/minecraft/world/entity/projectile/FireworkRocketEntity	DATA_ATTACHED_TO_TARGET	Lnet/minecraft/network/syncher/EntityDataAccessor;
 
-accessible field net/minecraft/entity/projectile/FireworkRocketEntity shooter Lnet/minecraft/entity/LivingEntity;
-accessible field net/minecraft/entity/projectile/FireworkRocketEntity SHOOTER_ENTITY_ID Lnet/minecraft/entity/data/TrackedData;
+mutable	field	net/minecraft/world/phys/Vec3	x	D
+mutable	field	net/minecraft/world/phys/Vec3	y	D
+mutable	field	net/minecraft/world/phys/Vec3	z	D
 
-mutable field net/minecraft/util/math/Vec3d x D
-mutable field net/minecraft/util/math/Vec3d y D
-mutable field net/minecraft/util/math/Vec3d z D
+accessible	field	net/minecraft/network/protocol/game/ServerboundInteractPacket	entityId	I
+mutable	field	net/minecraft/network/protocol/game/ServerboundInteractPacket	entityId	I
 
-accessible field net/minecraft/client/gl/Framebuffer useDepthAttachment Z
-mutable field net/minecraft/client/gl/Framebuffer useDepthAttachment Z
+accessible	field	net/minecraft/network/protocol/game/ServerboundChatPacket	message	Ljava/lang/String;
+mutable	field	net/minecraft/network/protocol/game/ServerboundChatPacket	message	Ljava/lang/String;
 
-#accessible field net/minecraft/network/packet/c2s/play/KeepAliveC2SPacket id J
-#mutable field net/minecraft/network/packet/c2s/play/KeepAliveC2SPacket id J
+accessible	field	net/minecraft/client/player/LocalPlayer	xLast	D
+accessible	field	net/minecraft/client/player/LocalPlayer	yLast	D
+accessible	field	net/minecraft/client/player/LocalPlayer	zLast	D
+accessible	field	net/minecraft/client/player/LocalPlayer	yRotLast	F
+accessible	field	net/minecraft/client/player/LocalPlayer	xRotLast	F
+accessible	field	net/minecraft/client/player/LocalPlayer	lastOnGround	Z
+accessible	field	net/minecraft/client/player/LocalPlayer	crouching	Z
+accessible	field	net/minecraft/client/player/LocalPlayer	wasSprinting	Z
+accessible	field	net/minecraft/client/player/LocalPlayer	positionReminder	I
+accessible	field	net/minecraft/client/player/LocalPlayer	startedUsingItem	Z
+accessible	field	net/minecraft/client/player/LocalPlayer	handsBusy	Z
+accessible	field	net/minecraft/client/player/LocalPlayer	usingItemHand	Lnet/minecraft/world/InteractionHand;
 
-accessible field net/minecraft/network/packet/c2s/play/PlayerInteractEntityC2SPacket entityId I
-mutable field net/minecraft/network/packet/c2s/play/PlayerInteractEntityC2SPacket entityId I
+accessible	field	net/minecraft/network/protocol/game/ServerboundMovePlayerPacket	x	D
+accessible	field	net/minecraft/network/protocol/game/ServerboundMovePlayerPacket	y	D
+accessible	field	net/minecraft/network/protocol/game/ServerboundMovePlayerPacket	z	D
+accessible	field	net/minecraft/network/protocol/game/ServerboundMovePlayerPacket	yRot	F
+accessible	field	net/minecraft/network/protocol/game/ServerboundMovePlayerPacket	xRot	F
+accessible	field	net/minecraft/network/protocol/game/ServerboundMovePlayerPacket	onGround	Z
+accessible	field	net/minecraft/network/protocol/game/ServerboundMovePlayerPacket	hasPos	Z
+accessible	field	net/minecraft/network/protocol/game/ServerboundMovePlayerPacket	hasRot	Z
 
-accessible field net/minecraft/network/packet/s2c/play/PlayerPositionLookS2CPacket yaw F
-mutable field net/minecraft/network/packet/s2c/play/PlayerPositionLookS2CPacket yaw F
-accessible field net/minecraft/network/packet/s2c/play/PlayerPositionLookS2CPacket pitch F
-mutable field net/minecraft/network/packet/s2c/play/PlayerPositionLookS2CPacket pitch F
+mutable	field	net/minecraft/network/protocol/game/ServerboundMovePlayerPacket	x	D
+mutable	field	net/minecraft/network/protocol/game/ServerboundMovePlayerPacket	y	D
+mutable	field	net/minecraft/network/protocol/game/ServerboundMovePlayerPacket	z	D
+mutable	field	net/minecraft/network/protocol/game/ServerboundMovePlayerPacket	yRot	F
+mutable	field	net/minecraft/network/protocol/game/ServerboundMovePlayerPacket	xRot	F
+mutable	field	net/minecraft/network/protocol/game/ServerboundMovePlayerPacket	onGround	Z
+mutable	field	net/minecraft/network/protocol/game/ServerboundMovePlayerPacket	hasPos	Z
+mutable	field	net/minecraft/network/protocol/game/ServerboundMovePlayerPacket	hasRot	Z
 
-accessible field net/minecraft/network/packet/c2s/play/ChatMessageC2SPacket chatMessage Ljava/lang/String;
+accessible	field	net/minecraft/client/multiplayer/MultiPlayerGameMode	destroyProgress	F
+accessible	field	net/minecraft/client/multiplayer/MultiPlayerGameMode	destroyDelay	I
+accessible	field	net/minecraft/client/multiplayer/MultiPlayerGameMode	carriedIndex	I
 
-accessible field net/minecraft/client/network/ClientPlayerEntity lastX D
-accessible field net/minecraft/client/network/ClientPlayerEntity lastBaseY D
-accessible field net/minecraft/client/network/ClientPlayerEntity lastZ D
-accessible field net/minecraft/client/network/ClientPlayerEntity lastYaw F
-accessible field net/minecraft/client/network/ClientPlayerEntity lastPitch F
-accessible field net/minecraft/client/network/ClientPlayerEntity lastOnGround Z
-accessible field net/minecraft/client/network/ClientPlayerEntity inSneakingPose Z
-accessible field net/minecraft/client/network/ClientPlayerEntity lastSneaking Z
-accessible field net/minecraft/client/network/ClientPlayerEntity lastSprinting Z
-accessible field net/minecraft/client/network/ClientPlayerEntity ticksSinceLastPositionPacketSent I
-accessible field net/minecraft/client/network/ClientPlayerEntity usingItem Z
-accessible field net/minecraft/client/network/ClientPlayerEntity riding Z
-accessible field net/minecraft/client/network/ClientPlayerEntity activeHand Lnet/minecraft/util/Hand;
-accessible field net/minecraft/client/network/ClientPlayerEntity field_3938 I
+accessible	field	net/minecraft/world/item/BucketItem	content	Lnet/minecraft/world/level/material/Fluid;
 
-accessible field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket x D
-accessible field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket y D
-accessible field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket z D
-accessible field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket yaw F
-accessible field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket pitch F
-accessible field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket onGround Z
-accessible field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket changePosition Z
-accessible field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket changeLook Z
+accessible	field	net/minecraft/world/entity/Entity	position	Lnet/minecraft/world/phys/Vec3;
+mutable	field	net/minecraft/world/entity/Entity	position	Lnet/minecraft/world/phys/Vec3;
+accessible	field	net/minecraft/world/entity/Entity	yRot	F
+mutable	field	net/minecraft/world/entity/Entity	yRot	F
+accessible	field	net/minecraft/world/entity/Entity	xRot	F
+mutable	field	net/minecraft/world/entity/Entity	xRot	F
+accessible	field	net/minecraft/world/entity/Entity	onGround	Z
+mutable	field	net/minecraft/world/entity/Entity	onGround	Z
 
-mutable field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket x D
-mutable field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket y D
-mutable field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket z D
-mutable field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket yaw F
-mutable field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket pitch F
-mutable field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket onGround Z
-mutable field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket changePosition Z
-mutable field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket changeLook Z
+accessible	field	net/minecraft/client/KeyMapping	key	Lcom/mojang/blaze3d/platform/InputConstants$Key;
+accessible	field	net/minecraft/world/entity/LivingEntity	lastHurtByPlayerMemoryTime	I
+accessible	field	net/minecraft/world/entity/LivingEntity	jumping	Z
+accessible	field	net/minecraft/world/entity/LivingEntity	noJumpDelay	I
 
-accessible field net/minecraft/client/network/ClientPlayerInteractionManager currentBreakingProgress F
-accessible field net/minecraft/client/network/ClientPlayerInteractionManager blockBreakingCooldown I
-accessible field net/minecraft/client/network/ClientPlayerInteractionManager lastSelectedSlot I
+accessible	field	net/minecraft/client/Options	modelParts	Ljava/util/Set;
 
-#accessible field net/minecraft/network/packet/c2s/play/ResourcePackStatusC2SPacket status Lnet/minecraft/network/packet/c2s/play/ResourcePackStatusC2SPacket$Status;
+accessible	field	net/minecraft/network/protocol/game/ClientboundEntityEventPacket	eventId	B
+mutable	field	net/minecraft/network/protocol/game/ClientboundEntityEventPacket	eventId	B
+accessible	field	net/minecraft/network/protocol/game/ClientboundEntityEventPacket	entityId	I
+mutable	field	net/minecraft/network/protocol/game/ClientboundEntityEventPacket	entityId	I
 
-accessible field net/minecraft/item/BucketItem fluid Lnet/minecraft/fluid/Fluid;
+accessible	field	net/minecraft/network/protocol/game/ServerboundUseItemOnPacket	hand	Lnet/minecraft/world/InteractionHand;
+mutable	field	net/minecraft/network/protocol/game/ServerboundUseItemOnPacket	hand	Lnet/minecraft/world/InteractionHand;
+accessible	field	net/minecraft/network/protocol/game/ServerboundUseItemOnPacket	sequence	I
+mutable	field	net/minecraft/network/protocol/game/ServerboundUseItemOnPacket	sequence	I
 
-accessible field net/minecraft/entity/Entity pos Lnet/minecraft/util/math/Vec3d;
-mutable field net/minecraft/entity/Entity pos Lnet/minecraft/util/math/Vec3d;
-accessible field net/minecraft/entity/Entity yaw F
-mutable field net/minecraft/entity/Entity yaw F
-accessible field net/minecraft/entity/Entity pitch F
-mutable field net/minecraft/entity/Entity pitch F
-accessible field net/minecraft/entity/Entity onGround Z
-mutable field net/minecraft/entity/Entity onGround Z
+accessible	method	net/minecraft/world/entity/player/Player	getBlockSpeedFactor	()F
+accessible	method	net/minecraft/world/entity/Entity	getInputVector	(Lnet/minecraft/world/phys/Vec3;FF)Lnet/minecraft/world/phys/Vec3;
 
-accessible field net/minecraft/client/option/KeyBinding boundKey Lnet/minecraft/client/util/InputUtil$Key;
-accessible field net/minecraft/entity/LivingEntity lastAttackedTicks I
-accessible field net/minecraft/entity/LivingEntity jumping Z
-accessible field net/minecraft/entity/LivingEntity jumpingCooldown I
-accessible field net/minecraft/entity/projectile/PersistentProjectileEntity inGround Z
+accessible	field	net/minecraft/client/gui/Font	lineHeight	I
+mutable	field	net/minecraft/client/gui/Font	lineHeight	I
 
-accessible field net/minecraft/client/option/GameOptions enabledPlayerModelParts Ljava/util/Set;
+accessible	field	net/minecraft/client/multiplayer/ClientChunkCache	storage	Lnet/minecraft/client/multiplayer/ClientChunkCache$Storage;
+accessible	field	net/minecraft/world/level/chunk/LevelChunk	loaded	Z
+accessible	field	net/minecraft/client/multiplayer/ClientChunkCache$Storage	chunks	Ljava/util/concurrent/atomic/AtomicReferenceArray;
 
-accessible field net/minecraft/network/packet/s2c/play/EntityStatusS2CPacket status B
-mutable field net/minecraft/network/packet/s2c/play/EntityStatusS2CPacket status B
-accessible field net/minecraft/network/packet/s2c/play/EntityStatusS2CPacket entityId I
-mutable field net/minecraft/network/packet/s2c/play/EntityStatusS2CPacket entityId I
+accessible	method	net/minecraft/client/multiplayer/MultiPlayerGameMode	startPrediction	(Lnet/minecraft/client/multiplayer/ClientLevel;Lnet/minecraft/client/multiplayer/prediction/PredictiveAction;)V
+accessible	method	net/minecraft/client/multiplayer/MultiPlayerGameMode	ensureHasSentCarriedItem	()V
 
-accessible field net/minecraft/network/packet/c2s/play/PlayerInteractBlockC2SPacket blockHitResult Lnet/minecraft/util/hit/BlockHitResult;
-mutable field net/minecraft/network/packet/c2s/play/PlayerInteractBlockC2SPacket blockHitResult Lnet/minecraft/util/hit/BlockHitResult;
-accessible field net/minecraft/network/packet/c2s/play/PlayerInteractBlockC2SPacket hand Lnet/minecraft/util/Hand;
-mutable field net/minecraft/network/packet/c2s/play/PlayerInteractBlockC2SPacket hand Lnet/minecraft/util/Hand;
-accessible field net/minecraft/network/packet/c2s/play/PlayerInteractBlockC2SPacket sequence I
-mutable field net/minecraft/network/packet/c2s/play/PlayerInteractBlockC2SPacket sequence I
+accessible	field	net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen	selectedTab	Lnet/minecraft/world/item/CreativeModeTab;
+mutable	field	net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen	selectedTab	Lnet/minecraft/world/item/CreativeModeTab;
 
-accessible method net/minecraft/entity/player/PlayerEntity getVelocityMultiplier ()F
-accessible method net/minecraft/entity/Entity movementInputToVelocity (Lnet/minecraft/util/math/Vec3d;FF)Lnet/minecraft/util/math/Vec3d;
-accessible method net/minecraft/util/math/Box traceCollisionSide (Lnet/minecraft/util/math/Box;Lnet/minecraft/util/math/Vec3d;[DLnet/minecraft/util/math/Direction;DDD)Lnet/minecraft/util/math/Direction;
+accessible	method	net/minecraft/world/entity/LivingEntity	getJumpPower	()F
 
-accessible field net/minecraft/network/packet/s2c/play/EntityVelocityUpdateS2CPacket velocityX I
-accessible field net/minecraft/network/packet/s2c/play/EntityVelocityUpdateS2CPacket velocityY I
-accessible field net/minecraft/network/packet/s2c/play/EntityVelocityUpdateS2CPacket velocityZ I
+accessible	method	net/minecraft/client/Camera	setPosition	(DDD)V
+accessible	method	net/minecraft/client/Camera	setPosition	(Lnet/minecraft/world/phys/Vec3;)V
 
-mutable field net/minecraft/network/packet/s2c/play/EntityVelocityUpdateS2CPacket velocityX I
-mutable field net/minecraft/network/packet/s2c/play/EntityVelocityUpdateS2CPacket velocityY I
-mutable field net/minecraft/network/packet/s2c/play/EntityVelocityUpdateS2CPacket velocityZ I
+accessible	method	net/minecraft/client/multiplayer/MultiPlayerGameMode	startPrediction	(Lnet/minecraft/client/multiplayer/ClientLevel;Lnet/minecraft/client/multiplayer/prediction/PredictiveAction;)V
 
-accessible field net/minecraft/network/packet/s2c/play/ExplosionS2CPacket playerVelocityX F
-accessible field net/minecraft/network/packet/s2c/play/ExplosionS2CPacket playerVelocityY F
-accessible field net/minecraft/network/packet/s2c/play/ExplosionS2CPacket playerVelocityZ F
+accessible	field	net/minecraft/client/gui/screens/ChatScreen	historyPos	I
+mutable	field	net/minecraft/client/gui/screens/ChatScreen	historyPos	I
+accessible	field	net/minecraft/client/gui/screens/ChatScreen	historyBuffer	Ljava/lang/String;
+accessible	field	net/minecraft/client/gui/screens/ChatScreen	displayMode	Lnet/minecraft/client/gui/components/ChatComponent$DisplayMode;
+accessible	method	net/minecraft/client/gui/screens/ChatScreen	insertionClickMode	()Z
+accessible	field	net/minecraft/client/gui/screens/ChatScreen	initial	Ljava/lang/String;
+mutable	field	net/minecraft/client/gui/screens/ChatScreen	initial	Ljava/lang/String;
 
-mutable field net/minecraft/network/packet/s2c/play/ExplosionS2CPacket playerVelocityX F
-mutable field net/minecraft/network/packet/s2c/play/ExplosionS2CPacket playerVelocityY F
-mutable field net/minecraft/network/packet/s2c/play/ExplosionS2CPacket playerVelocityZ F
+accessible	field	net/minecraft/client/gui/components/EditBox	font	Lnet/minecraft/client/gui/Font;
+mutable	field	net/minecraft/client/gui/components/EditBox	font	Lnet/minecraft/client/gui/Font;
+accessible	field	net/minecraft/client/gui/components/EditBox	bordered	Z
+mutable	field	net/minecraft/client/gui/components/EditBox	bordered	Z
 
-accessible field net/minecraft/client/font/TextRenderer fontHeight I
-mutable field net/minecraft/client/font/TextRenderer fontHeight I
+accessible	field	net/minecraft/network/Connection	channel	Lio/netty/channel/Channel;
 
-mutable field net/minecraft/network/packet/c2s/play/ChatMessageC2SPacket chatMessage Ljava/lang/String;
+accessible	field	net/minecraft/world/entity/Entity	random	Lnet/minecraft/util/RandomSource;
 
-accessible field net/minecraft/client/world/ClientChunkManager chunks Lnet/minecraft/client/world/ClientChunkManager$ClientChunkMap;
-accessible field net/minecraft/world/chunk/WorldChunk loadedToWorld Z
-accessible field net/minecraft/client/world/ClientChunkManager$ClientChunkMap chunks Ljava/util/concurrent/atomic/AtomicReferenceArray;
-
-accessible field net/minecraft/client/render/WorldRenderer entityOutlinesFramebuffer Lnet/minecraft/client/gl/Framebuffer;
-
-accessible field net/minecraft/client/world/ClientWorld pendingUpdateManager Lnet/minecraft/client/network/PendingUpdateManager;
-mutable field net/minecraft/client/world/ClientWorld pendingUpdateManager Lnet/minecraft/client/network/PendingUpdateManager;
-
-accessible field net/minecraft/client/gui/screen/ingame/CreativeInventoryScreen selectedTab Lnet/minecraft/item/ItemGroup;
-mutable field net/minecraft/client/gui/screen/ingame/CreativeInventoryScreen selectedTab Lnet/minecraft/item/ItemGroup;
-
-accessible field net/minecraft/entity/projectile/ProjectileEntity ownerUuid Ljava/util/UUID;
-
-accessible method net/minecraft/entity/LivingEntity getJumpVelocity ()F
-
-accessible method net/minecraft/client/render/Camera setPos (DDD)V
-accessible method net/minecraft/client/render/Camera setPos (Lnet/minecraft/util/math/Vec3d;)V
-
-accessible method net/minecraft/client/network/ClientPlayerInteractionManager sendSequencedPacket (Lnet/minecraft/client/world/ClientWorld;Lnet/minecraft/client/network/SequencedPacketCreator;)V
-
-accessible field net/minecraft/client/gui/screen/ChatScreen messageHistoryIndex I
-mutable field net/minecraft/client/gui/screen/ChatScreen messageHistoryIndex I
-accessible field net/minecraft/client/gui/screen/ChatScreen chatLastMessage Ljava/lang/String;
-mutable field net/minecraft/client/gui/screen/ChatScreen chatLastMessage Ljava/lang/String;
-
-accessible field net/minecraft/screen/HorseScreenHandler entity Lnet/minecraft/entity/passive/AbstractHorseEntity;
-mutable field net/minecraft/screen/HorseScreenHandler entity Lnet/minecraft/entity/passive/AbstractHorseEntity;
-
-accessible class net/minecraft/client/font/TextRenderer$Drawer
-accessible field net/minecraft/client/gui/widget/TextFieldWidget textRenderer Lnet/minecraft/client/font/TextRenderer;
-mutable field net/minecraft/client/gui/widget/TextFieldWidget textRenderer Lnet/minecraft/client/font/TextRenderer;
-accessible field net/minecraft/client/gui/widget/TextFieldWidget drawsBackground Z
-mutable field net/minecraft/client/gui/widget/TextFieldWidget drawsBackground Z
-
-accessible field net/minecraft/client/gl/PostEffectProcessor passes Ljava/util/List;
-
-accessible field net/minecraft/network/ClientConnection channel Lio/netty/channel/Channel;
-
-accessible method net/minecraft/client/input/KeyboardInput getMovementMultiplier (ZZ)F
-
-accessible field net/minecraft/client/gl/ShaderProgram loadedUniforms Ljava/util/Map;
-mutable field net/minecraft/client/gl/ShaderProgram loadedUniforms Ljava/util/Map;
-
-accessible field net/minecraft/world/explosion/Explosion damageSource Lnet/minecraft/entity/damage/DamageSource;
-
-accessible field net/minecraft/entity/Entity random Lnet/minecraft/util/math/random/Random;
+accessible	field	net/minecraft/client/player/FirstPersonHandsAndItems	mainHandItem	Lnet/minecraft/world/item/ItemStack;
+accessible	field	net/minecraft/client/player/FirstPersonHandsAndItems	offHandItem	Lnet/minecraft/world/item/ItemStack;
+accessible	field	net/minecraft/client/player/FirstPersonHandsAndItems	mainHandHeight	F
+accessible	field	net/minecraft/client/player/FirstPersonHandsAndItems	offHandHeight	F
+accessible	field	net/minecraft/world/entity/LivingEntity	swingState	Lnet/minecraft/world/entity/LivingEntity$SwingState;
+accessible	field	net/minecraft/world/entity/LivingEntity$SwingState	ticks	I
+accessible	field	net/minecraft/world/entity/projectile/FireworkRocketEntity	DATA_ATTACHED_TO_TARGET	Lnet/minecraft/network/syncher/EntityDataAccessor;

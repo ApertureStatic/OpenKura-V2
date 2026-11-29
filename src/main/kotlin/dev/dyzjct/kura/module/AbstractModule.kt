@@ -6,12 +6,10 @@ import dev.dyzjct.kura.util.sound.SoundPlayer
 import dev.dyzjct.kura.Kura
 import dev.dyzjct.kura.event.eventbus.ListenerOwner
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
-import dev.dyzjct.kura.event.eventbus.safeConcurrentListener
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.event.events.ModuleEvent
 import dev.dyzjct.kura.event.events.PacketEvents
 import dev.dyzjct.kura.event.events.RunGameLoopEvent
-import dev.dyzjct.kura.event.events.TickEvent
 import dev.dyzjct.kura.event.events.input.BindEvent
 import dev.dyzjct.kura.event.events.player.PlayerMotionEvent
 import dev.dyzjct.kura.event.events.render.Render2DEvent
@@ -19,12 +17,11 @@ import dev.dyzjct.kura.event.events.render.Render3DEvent
 import dev.dyzjct.kura.manager.NotificationManager
 import dev.dyzjct.kura.module.hud.NotificationHUD
 import dev.dyzjct.kura.module.modules.client.ClickGui
-import dev.dyzjct.kura.module.modules.client.Sound
 import dev.dyzjct.kura.setting.*
 import dev.dyzjct.kura.util.system.IDRegistry
 import dev.dyzjct.kura.util.color.ColorRGB
-import net.minecraft.client.gui.DrawContext
-import org.lwjgl.glfw.GLFW
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import com.mojang.blaze3d.platform.InputConstants
 import java.awt.Color
 import java.util.*
 
@@ -34,6 +31,7 @@ abstract class AbstractModule : ListenerOwner() {
     var moduleCategory = Category.HIDDEN
     var alwaysEnable = false
     var isEnabled = false
+        private set
 
     var isVisible = false
         set(value) {
@@ -47,18 +45,8 @@ abstract class AbstractModule : ListenerOwner() {
     val holdToEnable by bsetting("HoldEnable", false)
     var bind: Int = 0
 
-    init {
-        safeConcurrentListener<TickEvent.Pre> {
-            if (alwaysEnable) {
-                isEnabled = true
-            }
-        }
-    }
-
     fun enable() {
-        if (alwaysEnable) {
-            return
-        }
+        if (isEnabled) return
         isEnabled = true
         if (laoded) {
             if (ClickGui.chat.value) ChatUtil.sendMessageWithID(
@@ -66,37 +54,13 @@ abstract class AbstractModule : ListenerOwner() {
                 11451
             )
             if (NotificationHUD.isEnabled) NotificationManager.addNotification(
-                (NotificationHUD.defaultFontColor() + "[ " + ChatUtil.RED + moduleName) + NotificationHUD.defaultFontColor() + " ] " + "has been " + ChatUtil.GREEN + "Enable!"
+                (NotificationHUD.defaultFontColor() + "[ " + ChatUtil.RED + moduleName) + NotificationHUD.defaultFontColor() + " ] " + "has been " + ChatUtil.GREEN + "Enable!",
+                key = "module_toggle:$moduleName"
             )
-            if (Sound.isEnabled) {
-                Kura::class.java.getResourceAsStream("/assets/kura/sounds/NeverEnable.wav")?.let { never ->
-                    Kura::class.java.getResourceAsStream("/assets/kura/sounds/Sigma_Enable.wav")?.let { sigma ->
-                        Kura::class.java.getResourceAsStream("/assets/kura/sounds/ModuleEnable.wav")?.let { fdp ->
-                            when (Sound.mode.value) {
-                                Sound.SoundMode.Sigma -> {
-                                    SoundPlayer(sigma).play(Sound.volume)
-                                }
-
-                                Sound.SoundMode.FDP -> {
-                                    SoundPlayer(fdp).play(Sound.volume)
-                                }
-
-                                Sound.SoundMode.Never -> {
-                                    SoundPlayer(never).play(Sound.volume)
-                                }
-                            }
-                        }
-                    } ?: run {
-                        NotificationManager.addNotification(ChatUtil.YELLOW + "SoundFailed!")
-                    }
-                } ?: run {
-                    NotificationManager.addNotification(ChatUtil.YELLOW + "SoundFailed!")
-                }
-            }
         }
         ModuleEvent.Toggle(this).post()
-        onEnable()
-        subscribe()
+        if (isEnabled) onEnable()
+        if (isEnabled) subscribe()
     }
 
     fun disable() {
@@ -107,36 +71,9 @@ abstract class AbstractModule : ListenerOwner() {
         if (laoded) {
             if (ClickGui.chat.value) ChatUtil.sendMessageWithID(moduleName + " is " + ChatUtil.RED + "Disabled!", 11451)
             if (NotificationHUD.isEnabled) NotificationManager.addNotification(
-                (NotificationHUD.defaultFontColor() + "[ " + ChatUtil.RED + moduleName) + NotificationHUD.defaultFontColor() + " ] " + "has been " + ChatUtil.RED + "Disable!"
+                (NotificationHUD.defaultFontColor() + "[ " + ChatUtil.RED + moduleName) + NotificationHUD.defaultFontColor() + " ] " + "has been " + ChatUtil.RED + "Disable!",
+                key = "module_toggle:$moduleName"
             )
-            if (Sound.isEnabled) {
-                runCatching {
-                    Kura::class.java.getResourceAsStream("/assets/kura/sounds/NeverDisable.wav")?.let { never ->
-                        Kura::class.java.getResourceAsStream("/assets/kura/sounds/Sigma_Disable.wav")?.let { sigma ->
-                            Kura::class.java.getResourceAsStream("/assets/kura/sounds/ModuleDisable.wav")?.let { fdp ->
-                                when (Sound.mode.value) {
-                                    Sound.SoundMode.Sigma -> {
-                                        SoundPlayer(sigma).play(Sound.volume)
-                                    }
-
-                                    Sound.SoundMode.FDP -> {
-                                        SoundPlayer(fdp).play(Sound.volume)
-                                    }
-
-                                    Sound.SoundMode.Never -> {
-                                        SoundPlayer(never).play(Sound.volume)
-
-                                    }
-                                }
-                            }
-                        } ?: run {
-                            NotificationManager.addNotification(ChatUtil.YELLOW + "SoundFailed!")
-                        }
-                    } ?: run {
-                        NotificationManager.addNotification(ChatUtil.YELLOW + "SoundFailed!")
-                    }
-                }
-            }
         }
         ModuleEvent.Toggle(this).post()
         onDisable()
@@ -259,6 +196,12 @@ abstract class AbstractModule : ListenerOwner() {
         return setting
     }
 
+    fun ksetting(name: String, defaultValue: Int): KeySetting {
+        val setting = KeySetting(name, this, defaultValue)
+        settingList.add(setting)
+        return setting
+    }
+
     fun csetting(name: String, defaultValue: Color): ColorSetting {
         val value = ColorSetting(name, this, defaultValue)
         settingList.add(value)
@@ -271,34 +214,7 @@ abstract class AbstractModule : ListenerOwner() {
         return value
     }
 
-    fun getBindName(): String {
-        var kn = if (bind in 3..4) {
-            when (bind) {
-                3 -> "Mouse_4"
-                4 -> "Mouse_5"
-                else -> "None"
-            }
-        } else {
-            if (this.bind > 0) GLFW.glfwGetKeyName(bind, GLFW.glfwGetKeyScancode(bind)) else "None"
-        }
-        if (kn == null) {
-            try {
-                for (declaredField in GLFW::class.java.declaredFields) {
-                    if (declaredField.name.startsWith("GLFW_KEY_")) {
-                        val a = declaredField[null] as Int
-                        if (a == bind) {
-                            val nb = declaredField.name.substring("GLFW_KEY_".length)
-                            kn = nb.substring(0, 1).uppercase(Locale.getDefault()) + nb.substring(1)
-                                .lowercase(Locale.getDefault())
-                        }
-                    }
-                }
-            } catch (ignored: Exception) {
-                kn = "unknown.$bind"
-            }
-        }
-        return if (bind == -1) "None" else (kn + "").uppercase(Locale.getDefault())
-    }
+    fun getBindName(): String = dev.dyzjct.kura.util.player.KeyboardUtils.getKeyName(bind).uppercase(Locale.ROOT)
 
     val isDisabled: Boolean
         get() = !isEnabled
@@ -309,18 +225,18 @@ abstract class AbstractModule : ListenerOwner() {
     open fun onEnable() {}
     open fun onDisable() {}
     open fun onLogout() {}
-    open fun onRender(context: DrawContext) {}
+    open fun onRender(context: GuiGraphicsExtractor) {}
 
     open fun getName(): String {
         return moduleName
     }
 
     fun toggle() {
-        isEnabled = !isEnabled
+        if (alwaysEnable) return
         if (isEnabled) {
-            enable()
-        } else {
             disable()
+        } else {
+            enable()
         }
     }
 
@@ -329,7 +245,7 @@ abstract class AbstractModule : ListenerOwner() {
     }
 
     fun setEnable(toggled: Boolean) {
-        isEnabled = toggled
+        if (toggled) enable() else safeDisable()
     }
 
     fun isHidden(): Boolean {

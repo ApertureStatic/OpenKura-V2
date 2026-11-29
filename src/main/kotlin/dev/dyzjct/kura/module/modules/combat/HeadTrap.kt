@@ -1,95 +1,54 @@
 package dev.dyzjct.kura.module.modules.combat
 
+import dev.dyzjct.kura.util.world.placeBlock
 import dev.dyzjct.kura.util.combat.getTarget
 import dev.dyzjct.kura.util.entity.EntityUtils.boxCheck
-import dev.dyzjct.kura.util.inventory.slot.firstBlock
-import dev.dyzjct.kura.util.inventory.slot.hotbarSlots
 import dev.dyzjct.kura.util.math.distanceSqToCenter
 import dev.dyzjct.kura.util.math.toBox
 import dev.dyzjct.kura.util.player.getTargetSpeed
-import dev.dyzjct.kura.manager.HotbarManager.spoofHotbar
-import dev.dyzjct.kura.manager.HotbarManager.swapSpoof
-import dev.dyzjct.kura.manager.RotationManager.addRotations
+import dev.dyzjct.kura.manager.HotbarManager.findItemSlot
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem
-import dev.dyzjct.kura.util.time.TickTimer
 import dev.dyzjct.kura.util.time.TimerUtils
 import dev.dyzjct.kura.util.world.BlockUtil.checkNearBlocksExtended
-import dev.dyzjct.kura.util.extension.fastPos
-import dev.dyzjct.kura.util.extension.sendSequencedPacket
 import dev.dyzjct.kura.util.extension.sq
-import net.minecraft.block.Blocks
+import net.minecraft.world.level.block.Blocks
 
 object HeadTrap : Module(name = "HeadTrap", description = "1!5!", category = Category.COMBAT) {
 
+    private var targetRange = dsetting("TargetRange", 8.0, 1.0, 12.0)
+    private var placeRange = dsetting("PlaceRange", 5.0, 1.0, 8.0)
     private var placeDelay = isetting("PlaceDelay", 10, 0, 1000)
     private var airPlace = bsetting("AirPlace", false)
     //private var rotate by bsetting("Rotate", false)
-    private var bypass = bsetting("SpoofBypass", true)
     private var topBlock = msetting("TopBlock", TopBlock.Obi)
     private var maxSpeed = dsetting("MaxSpeed", 2.0, 0.0, 20.0)
     private var placeTimer = TimerUtils()
 
     init {
         onMotion {
-            var supportSlot = player.hotbarSlots.firstBlock(Blocks.OBSIDIAN)
-            when (topBlock.value) {
-                TopBlock.Obi -> {
-                    supportSlot = player.hotbarSlots.firstBlock(Blocks.OBSIDIAN)
-                }
-
-                TopBlock.Anchor -> {
-                    supportSlot = player.hotbarSlots.firstBlock(Blocks.RESPAWN_ANCHOR)
-                }
-
-                TopBlock.Web -> {
-                    supportSlot = player.hotbarSlots.firstBlock(Blocks.COBWEB)
-                }
+            val item = when (topBlock.value) {
+                TopBlock.Anchor -> Blocks.RESPAWN_ANCHOR.asItem()
+                TopBlock.Web -> Blocks.COBWEB.asItem()
+                else -> Blocks.OBSIDIAN.asItem()
             }
-
-            supportSlot?.let { slot ->
-                getTarget(CombatSystem.targetRange)?.let { target ->
+            findItemSlot(item)?.let {
+                getTarget(targetRange.value)?.let { target ->
                     if (getTargetSpeed(target) > maxSpeed.value) {
                         return@onMotion
                     }
                     if (airPlace.value) {
                         if (placeTimer.tickAndReset(placeDelay.value)) {
-                            //if (rotate)
-                            addRotations(vec3d = target.blockPos.up(2).toCenterPos())
-                            if (bypass.value) swapSpoof(slot) {
-                                sendSequencedPacket(world) { seq ->
-                                    fastPos(pos = target.blockPos.up(2), sequence = seq)
-                                }
-                            } else {
-                                spoofHotbar(slot) {
-                                    sendSequencedPacket(world) { seq ->
-                                        fastPos(pos = target.blockPos.up(2), sequence = seq)
-                                    }
-                                }
-                            }
+                            placeBlock(target.blockPosition().above(2), item, airPlace = true, range = placeRange.value)
                         }
 
-                    } else if (boxCheck(target.blockPos.up(2).toBox(), true)) {
-                        checkNearBlocksExtended(target.blockPos.up(2))?.let { block ->
-                            if (player.distanceSqToCenter(block.position.offset(block.facing)) <= CombatSystem.placeRange.sq) {
-                                if (!world.isAir(block.position.offset(block.facing))) return@onMotion
+                    } else if (boxCheck(target.blockPosition().above(2).toBox(), true)) {
+                        checkNearBlocksExtended(target.blockPosition().above(2))?.let { block ->
+                            if (player.distanceSqToCenter(block.position.relative(block.facing)) <= placeRange.value.sq) {
+                                if (!world.isEmptyBlock(block.position.relative(block.facing))) return@onMotion
                                 if (placeTimer.tickAndReset(placeDelay.value)) {
-                                    //if (rotate)
-                                    addRotations(vec3d = block.position.offset(block.facing).toCenterPos())
-                                    if (bypass.value) {
-                                        swapSpoof(slot) {
-                                            sendSequencedPacket(world) {
-                                                fastPos(block.position.offset(block.facing), sequence = it)
-                                            }
-                                        }
-                                    } else {
-                                        spoofHotbar(slot) {
-                                            sendSequencedPacket(world) {
-                                                fastPos(block.position.offset(block.facing), sequence = it)
-                                            }
-                                        }
-                                    }
+                                    placeBlock(block.position.relative(block.facing), item, range = placeRange.value)
                                 }
                             }
                         }

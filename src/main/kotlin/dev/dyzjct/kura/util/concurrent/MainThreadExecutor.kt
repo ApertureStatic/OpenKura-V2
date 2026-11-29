@@ -48,7 +48,7 @@ object MainThreadExecutor : AlwaysListening {
 
     fun <T> add(block: () -> T) =
         MainThreadJob(block).apply {
-            if (MinecraftWrapper.minecraft.isOnThread) {
+            if (MinecraftWrapper.minecraft.isSameThread) {
                 run()
             } else {
                 runBlocking {
@@ -61,7 +61,7 @@ object MainThreadExecutor : AlwaysListening {
 
     suspend fun <T> addSuspend(block: () -> T) =
         MainThreadJob(block).apply {
-            if (MinecraftWrapper.minecraft.isOnThread) {
+            if (MinecraftWrapper.minecraft.isSameThread) {
                 run()
             } else {
                 mutex.withLock {

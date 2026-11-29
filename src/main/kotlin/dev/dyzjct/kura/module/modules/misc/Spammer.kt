@@ -7,7 +7,7 @@ import dev.dyzjct.kura.util.time.TimerUtils
 import kotlin.random.Random
 
 object Spammer : Module(name = "Spammer", category = Category.MISC) {
-    private val text by ssetting("Text", "")
+    private val text by ssetting("Component", "")
     private val delay by isetting("Delay(S)", 60, 1, 600)
     private val antiKick by bsetting("Anti Kick", true)
 
@@ -16,7 +16,7 @@ object Spammer : Module(name = "Spammer", category = Category.MISC) {
     init {
         onLoop {
             if (timer.tickAndReset(delay * 1000)) {
-                mc.player?.networkHandler?.sendChatMessage(if (antiKick) "$text - ${generateRandomLetters(4)}" else text)
+                mc.player?.connection?.sendChat(if (antiKick) "$text - ${generateRandomLetters(4)}" else text)
             }
         }
     }

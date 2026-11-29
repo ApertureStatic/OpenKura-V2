@@ -1,5 +1,6 @@
 package dev.dyzjct.kura.util.player
 
+import dev.dyzjct.kura.util.math.toVec3dCenter
 import dev.dyzjct.kura.util.interfaces.MinecraftWrapper
 import dev.dyzjct.kura.util.entity.EntityUtils.eyePosition
 import dev.dyzjct.kura.util.math.toBlockPos
@@ -11,14 +12,14 @@ import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.event.events.PacketEvents
 import dev.dyzjct.kura.module.modules.movement.Blink
 import dev.dyzjct.kura.util.extension.toDegree
-import net.minecraft.client.network.ClientPlayerEntity
-import net.minecraft.entity.Entity
-import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket
-import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket
-import net.minecraft.util.math.Direction
-import net.minecraft.util.math.MathHelper
-import net.minecraft.util.math.Vec3d
-import net.minecraft.util.math.random.Random
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.world.entity.Entity
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket
+import net.minecraft.core.Direction
+import net.minecraft.util.Mth
+import net.minecraft.world.phys.Vec3
+import net.minecraft.util.RandomSource
 import kotlin.math.*
 
 object RotationUtils : AlwaysListening {
@@ -43,7 +44,7 @@ object RotationUtils : AlwaysListening {
         return getRelativeRotation(entity.eyePosition)
     }
 
-    fun SafeClientEvent.getRelativeRotation(posTo: Vec3d): Float {
+    fun SafeClientEvent.getRelativeRotation(posTo: Vec3): Float {
         return getRotationDiff(getRotationToVec2f(posTo), Vec2f.ofEntityRotation(player))
     }
 
@@ -69,20 +70,20 @@ object RotationUtils : AlwaysListening {
         val y = eyePos.y.coerceIn(box.minY, box.maxY)
         val z = eyePos.z.coerceIn(box.minZ, box.maxZ)
 
-        val hitVec = Vec3d(x, y, z)
+        val hitVec = Vec3(x, y, z)
         return getRotationToVec2f(eyePos, hitVec)
     }
 
     fun SafeClientEvent.getRotationToEntity(entity: Entity): Vec2f {
-        return getRotationToVec2f(entity.pos)
+        return getRotationToVec2f(entity.position())
     }
 
-    fun SafeClientEvent.fovCheck(pos: Vec3d, fov: Float): Boolean {
-        return abs(normalizeAngle(player.yaw) - getRotationToVec2f(pos).x) <= fov
+    fun SafeClientEvent.fovCheck(pos: Vec3, fov: Float): Boolean {
+        return abs(normalizeAngle(player.yRot) - getRotationToVec2f(pos).x) <= fov
     }
 
     fun SafeClientEvent.getPlayerDirection(): Direction {
-        val directionNum = MathHelper.floor((player.renderYaw * 4.0f / 360.0f).toDouble() + 0.5) and 3
+        val directionNum = Mth.floor((player.yRot * 4.0f / 360.0f).toDouble() + 0.5) and 3
         if (directionNum == 0) return Direction.SOUTH
         if (directionNum == 1) return Direction.WEST
         if (directionNum == 2) return Direction.NORTH
@@ -91,39 +92,39 @@ object RotationUtils : AlwaysListening {
 
     fun SafeClientEvent.resetRotation(rotation: Vec2f?): Vec2f? {
         if (rotation == null) return null
-        val yaw: Float = rotation.x + MathHelper.wrapDegrees(player.yaw - rotation.x)
-        val pitch: Float = player.pitch
+        val yaw: Float = rotation.x + Mth.wrapDegrees(player.yRot - rotation.x)
+        val pitch: Float = player.xRot
         return Vec2f(yaw, pitch)
     }
 
     fun SafeClientEvent.applySensitivityPatch(rotation: Vec2f, previousRotation: Vec2f): Vec2f {
         val mouseSensitivity =
-            (mc.options.mouseSensitivity.value * (1 + Math.random() / 10000000) * 0.6f + 0.2f)
+            (mc.options.sensitivity().get() * (1 + Math.random() / 10000000) * 0.6f + 0.2f)
         val multiplier = mouseSensitivity * mouseSensitivity * mouseSensitivity * 8.0f * 0.15
         val yaw =
             previousRotation.x + (((rotation.x - previousRotation.x) / multiplier).roundToInt() * multiplier).toFloat()
         val pitch =
             previousRotation.y + (((rotation.y - previousRotation.y) / multiplier).roundToInt() * multiplier).toFloat()
-        return Vec2f(yaw, MathHelper.clamp(pitch, -90f, 90f))
+        return Vec2f(yaw, Mth.clamp(pitch, -90f, 90f))
     }
 
-    fun SafeClientEvent.getRotationToVec2f(posTo: Vec3d, side: Boolean = false): Vec2f {
-        var posToBetter: Vec3d? = null
+    fun SafeClientEvent.getRotationToVec2f(posTo: Vec3, side: Boolean = false): Vec2f {
+        var posToBetter: Vec3? = null
         if (side) getMiningSide(posTo.toBlockPos())?.let { sideDir ->
-            posToBetter = posTo.toBlockPos().offset(sideDir).toCenterPos()
-                .add(Vec3d(sideDir.opposite.vector.x * 0.5, sideDir.opposite.vector.y * 0.5, sideDir.opposite.vector.z * 0.5))
+            posToBetter = posTo.toBlockPos().relative(sideDir).toVec3dCenter()
+                .add(Vec3(sideDir.opposite.step.x * 0.5, sideDir.opposite.step.y * 0.5, sideDir.opposite.step.z * 0.5))
         }
         return getRotationToVec2f(
-            player.pos.add(0.0, player.getEyeHeight(player.pose).toDouble(), 0.0),
+            player.position().add(0.0, player.getEyeHeight(player.pose).toDouble(), 0.0),
             posToBetter ?: posTo
         )
     }
 
-    fun getRotationToVec2f(posFrom: Vec3d, posTo: Vec3d): Vec2f {
+    fun getRotationToVec2f(posFrom: Vec3, posTo: Vec3): Vec2f {
         return getRotationTo(posTo.subtract(posFrom))
     }
 
-    fun getRotationTo(posTo: Vec3d): Vec2f {
+    fun getRotationTo(posTo: Vec3): Vec2f {
         val x = posTo.x
         val y = posTo.y
         val z = posTo.z
@@ -160,29 +161,29 @@ object RotationUtils : AlwaysListening {
         return angle
     }
 
-    fun ClientPlayerEntity.setRotation(rotation: Vec2f) {
+    fun LocalPlayer.setRotation(rotation: Vec2f) {
         this.setYaw(rotation.x)
         this.setPitch(rotation.y)
     }
 
-    fun ClientPlayerEntity.setYaw(yaw: Float) {
-        this.yaw += normalizeAngle(yaw - this.yaw)
+    fun LocalPlayer.setYaw(yaw: Float) {
+        this.yRot += normalizeAngle(yaw - this.yRot)
     }
 
-    fun ClientPlayerEntity.setPitch(pitch: Float) {
-        this.pitch = (this.pitch + normalizeAngle(pitch - this.pitch)).coerceIn(-90.0f, 90.0f)
+    fun LocalPlayer.setPitch(pitch: Float) {
+        this.xRot = (this.xRot + normalizeAngle(pitch - this.xRot)).coerceIn(-90.0f, 90.0f)
     }
 
-    fun ClientPlayerEntity.legitRotation(rotation: Vec2f): Vec2f {
+    fun LocalPlayer.legitRotation(rotation: Vec2f): Vec2f {
         return Vec2f(legitYaw(rotation.x), legitPitch(rotation.y))
     }
 
-    fun ClientPlayerEntity.legitYaw(yaw: Float): Float {
-        return this.yaw + normalizeAngle(yaw - this.yaw)
+    fun LocalPlayer.legitYaw(yaw: Float): Float {
+        return this.yRot + normalizeAngle(yaw - this.yRot)
     }
 
-    fun ClientPlayerEntity.legitPitch(pitch: Float): Float {
-        return (this.pitch + normalizeAngle(pitch - this.pitch)).coerceIn(-90.0f, 90.0f)
+    fun LocalPlayer.legitPitch(pitch: Float): Float {
+        return (this.xRot + normalizeAngle(pitch - this.xRot)).coerceIn(-90.0f, 90.0f)
     }
 
     val Direction.yaw: Float
@@ -196,7 +197,7 @@ object RotationUtils : AlwaysListening {
 
     val gcd: Double
         get() {
-            val f = MinecraftWrapper.mc.options.mouseSensitivity.value * 0.6F.toDouble() + 0.2F.toDouble()
+            val f = MinecraftWrapper.mc.options.sensitivity().get() * 0.6F.toDouble() + 0.2F.toDouble()
             return f * f * f * 8.0 * 0.15F
         }
 
@@ -206,11 +207,11 @@ object RotationUtils : AlwaysListening {
     init {
         safeEventListener<PacketEvents.Send> {
             val rotation = when (val packet = it.packet) {
-                is PlayerMoveC2SPacket -> {
-                    if (!packet.changeLook) return@safeEventListener
-                    Rotation(packet.yaw, packet.pitch)
+                is ServerboundMovePlayerPacket -> {
+                    if (!packet.hasRot) return@safeEventListener
+                    Rotation(packet.getYRot(player.yRot), packet.getXRot(player.xRot))
                 }
-                is PlayerPositionLookS2CPacket -> Rotation(packet.yaw, packet.pitch)
+                is ClientboundPlayerPositionPacket -> Rotation(packet.change().yRot(), packet.change().xRot())
                 else -> return@safeEventListener
             }
 

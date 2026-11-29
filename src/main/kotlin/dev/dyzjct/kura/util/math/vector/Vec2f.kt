@@ -5,7 +5,7 @@ import dev.dyzjct.kura.util.math.distanceSq
 import dev.dyzjct.kura.util.math.sq
 import dev.dyzjct.kura.util.math.toRadians
 import dev.dyzjct.kura.util.player.Rotation
-import net.minecraft.entity.Entity
+import net.minecraft.world.entity.Entity
 import kotlin.math.sqrt
 
 @JvmInline
@@ -82,7 +82,7 @@ value class Vec2f private constructor(val bits: Long) {
 
         @JvmStatic
         fun ofEntityRotation(entity: Entity): Vec2f {
-            return Vec2f(entity.pitch, entity.yaw)
+            return Vec2f(entity.xRot, entity.yRot)
         }
     }
 }

@@ -1,6 +1,6 @@
 package dev.dyzjct.kura.util.math
 
-import net.minecraft.util.math.BlockPos
+import net.minecraft.core.BlockPos
 
 object CoordinateConverter {
     /**

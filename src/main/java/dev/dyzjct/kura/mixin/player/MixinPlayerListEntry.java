@@ -1,21 +1,23 @@
 package dev.dyzjct.kura.mixin.player;
 
 import dev.dyzjct.kura.module.modules.client.Cape;
-import net.minecraft.client.network.PlayerListEntry;
-import net.minecraft.client.util.SkinTextures;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.core.ClientAsset;
+import net.minecraft.world.entity.player.PlayerSkin;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(PlayerListEntry.class)
+@Mixin(PlayerInfo.class)
 public class MixinPlayerListEntry {
-    @Inject(method = "getSkinTextures", at = @At("TAIL"), cancellable = true)
-    private void getCapeTexture(CallbackInfoReturnable<SkinTextures> cir) {
+    @Inject(method = "getSkin", at = @At("RETURN"), cancellable = true)
+    private void getCapeTexture(CallbackInfoReturnable<PlayerSkin> cir) {
         if (Cape.INSTANCE.isEnabled()) {
-            SkinTextures prev = cir.getReturnValue();
-            SkinTextures newTextures = new SkinTextures(prev.texture(), prev.textureUrl(), Cape.INSTANCE.getCape(), Cape.INSTANCE.getCape(), prev.model(), prev.secure());
-            cir.setReturnValue(newTextures);
+            PlayerSkin previous = cir.getReturnValue();
+            var path = Cape.INSTANCE.getCape();
+            var cape = new ClientAsset.ResourceTexture(path, path);
+            cir.setReturnValue(new PlayerSkin(previous.body(), cape, cape, previous.model(), previous.secure()));
         }
     }
 }

@@ -9,9 +9,9 @@ import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.util.interfaces.DisplayEnum
 import dev.dyzjct.kura.util.world.noCollision
-import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket.Full
-import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket
-import net.minecraft.util.math.Box
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.PosRot
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket
+import net.minecraft.world.phys.AABB
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -43,34 +43,34 @@ object Flight : Module(
                 Mode.Vanilla -> {
                     player.abilities.flying = false
                     val dir = forward(hSpeed)
-                    player.setVelocity(dir[0], 0.0, dir[1])
-                    if (!player.collidedSoftly && glide.value) player.velocity.y -= glideSpeed
-                    if (mc.options.jumpKey.isPressed) player.velocity =
-                        player.velocity.add(0.0, vSpeed, 0.0)
-                    if (mc.options.sneakKey.isPressed) player.velocity =
-                        player.velocity.add(0.0, -vSpeed, 0.0)
+                    player.setDeltaMovement(dir[0], 0.0, dir[1])
+                    if (!player.minorHorizontalCollision && glide.value) player.setDeltaMovement(player.deltaMovement.add(0.0, -glideSpeed.toDouble(), 0.0))
+                    if (mc.options.keyJump.isDown) player.deltaMovement =
+                        player.deltaMovement.add(0.0, vSpeed, 0.0)
+                    if (mc.options.keyShift.isDown) player.deltaMovement =
+                        player.deltaMovement.add(0.0, -vSpeed, 0.0)
                     handleVanillaKickBypass()
                 }
 
                 Mode.AirJump -> {
                     if (world.getBlockCollisions(
                             player,
-                            player.boundingBox.expand(0.5, 0.0, 0.5)
-                                .offset(0.0, -1.0, 0.0)
+                            player.boundingBox.inflate(0.5, 0.0, 0.5)
+                                .move(0.0, -1.0, 0.0)
                         ).iterator().hasNext()
                     ) {
-                        player.isOnGround = true
-                        player.jump()
+                        player.setOnGround(true)
+                        player.jumpFromGround()
                     }
                 }
 
                 Mode.MatrixGlide -> {
-                    if (player.isOnGround) {
-                        player.jump()
+                    if (player.onGround()) {
+                        player.jumpFromGround()
                         flyTicks = 5
                     } else if (flyTicks > 0) {
                         val dir: DoubleArray = forward(hSpeed.toDouble())
-                        player.setVelocity(dir[0], -0.04, dir[1])
+                        player.setDeltaMovement(dir[0], -0.04, dir[1])
                         flyTicks--
                     }
                 }
@@ -80,31 +80,31 @@ object Flight : Module(
         onLoop {
             if (mode.value != Mode.MatrixJump) return@onLoop
             player.abilities.flying = false
-            player.setVelocity(0.0, 0.0, 0.0)
+            player.setDeltaMovement(0.0, 0.0, 0.0)
 
-            if (mc.options.jumpKey.isPressed) player.velocity = player.velocity.add(0.0, vSpeed.toDouble(), 0.0)
-            if (mc.options.sneakKey.isPressed) player.velocity = player.velocity.add(0.0, -vSpeed.toDouble(), 0.0)
+            if (mc.options.keyJump.isDown) player.deltaMovement = player.deltaMovement.add(0.0, vSpeed.toDouble(), 0.0)
+            if (mc.options.keyShift.isDown) player.deltaMovement = player.deltaMovement.add(0.0, -vSpeed.toDouble(), 0.0)
 
             val dir: DoubleArray = forward(hSpeed.toDouble())
-            player.setVelocity(dir[0], player.velocity.getY(), dir[1])
+            player.setDeltaMovement(dir[0], player.deltaMovement.y, dir[1])
         }
 
         onPacketReceive {
             if (mode.value == Mode.MatrixJump) {
-                if (it.packet is PlayerPositionLookS2CPacket) {
+                if (it.packet is ClientboundPlayerPositionPacket) {
                     onPosLook = true
-                    prevX = player.velocity.getX()
-                    prevY = player.velocity.getY()
-                    prevZ = player.velocity.getZ()
+                    prevX = player.deltaMovement.x
+                    prevY = player.deltaMovement.y
+                    prevZ = player.deltaMovement.z
                 }
             }
         }
 
         onPacketSend {
             if (mode.value == Mode.MatrixJump) {
-                if (it.packet is Full) {
+                if (it.packet is PosRot) {
                     if (onPosLook) {
-                        player.setVelocity(prevX, prevY, prevZ)
+                        player.setDeltaMovement(prevX, prevY, prevZ)
                         onPosLook = false
                         if (autoToggle) disable()
                     }
@@ -117,8 +117,8 @@ object Flight : Module(
     private fun SafeClientEvent.handleVanillaKickBypass() {
         if (groundTimer.tickAndReset(1000)) {
             val ground = calculateGround()
-            connection.sendPacket(Full(player.x, ground, player.z, player.yaw, player.pitch, true))
-            connection.sendPacket(Full(player.x, player.y, player.z, player.yaw, player.pitch, true))
+            connection.send(PosRot(player.x, ground, player.z, player.yRot, player.xRot, true, player.horizontalCollision))
+            connection.send(PosRot(player.x, player.y, player.z, player.yRot, player.xRot, true, player.horizontalCollision))
         }
     }
 
@@ -128,7 +128,7 @@ object Flight : Module(
 
         var ground = player.y
         while (ground > 0.0) {
-            val customBox = Box(
+            val customBox = AABB(
                 playerBoundingBox.maxX,
                 ground + blockHeight,
                 playerBoundingBox.maxZ,
@@ -148,9 +148,9 @@ object Flight : Module(
     }
 
     private fun SafeClientEvent.forward(d: Double): DoubleArray {
-        var f = player.input.movementForward
-        var f2 = player.input.movementSideways
-        var f3 = player.yaw
+        var f = player.input.moveVector.y
+        var f2 = player.input.moveVector.x
+        var f3 = player.yRot
         if (f != 0.0f) {
             if (f2 > 0.0f) {
                 f3 += (if (f > 0.0f) -45 else 45).toFloat()

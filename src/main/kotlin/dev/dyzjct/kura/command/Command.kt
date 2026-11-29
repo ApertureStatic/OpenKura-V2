@@ -16,12 +16,12 @@ abstract class Command(
         return root.complete(args)
     }
 
-    fun invoke(input: String) {
+    fun invoke(input: String): Boolean {
         if (input.isEmpty()) {
-            return
+            return false
         }
 
-        root.invoke(input)
+        return root.invoke(input)
     }
 
     fun getArgumentTreeString(): String {

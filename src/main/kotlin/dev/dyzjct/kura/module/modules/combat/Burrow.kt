@@ -1,657 +1,446 @@
 package dev.dyzjct.kura.module.modules.combat
 
-import dev.dyzjct.kura.util.entity.EntityUtils.isInWeb
-import dev.dyzjct.kura.util.inventory.slot.firstBlock
-import dev.dyzjct.kura.util.inventory.slot.hotbarSlots
-import dev.dyzjct.kura.util.math.toBlockPos
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
+import dev.dyzjct.kura.event.eventbus.listener
+import dev.dyzjct.kura.event.eventbus.safeEventListener
+import dev.dyzjct.kura.event.events.ConnectionEvent
+import dev.dyzjct.kura.event.events.PacketEvents
+import dev.dyzjct.kura.event.events.TickEvent
 import dev.dyzjct.kura.manager.HotbarManager
-import dev.dyzjct.kura.manager.HotbarManager.spoofHotbarNoCheck
 import dev.dyzjct.kura.manager.RotationManager
-import dev.dyzjct.kura.manager.RotationManager.addRotations
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
+import dev.dyzjct.kura.module.modules.client.CombatSystem
 import dev.dyzjct.kura.module.modules.client.CombatSystem.swing
-import dev.dyzjct.kura.util.interfaces.DisplayEnum
+import dev.dyzjct.kura.module.modules.movement.Blink
+import dev.dyzjct.kura.module.modules.player.PacketMine
+import dev.dyzjct.kura.util.player.RotationUtils
 import dev.dyzjct.kura.util.time.TickTimer
-import dev.dyzjct.kura.util.time.TimerUtils
-import dev.dyzjct.kura.util.world.BlockUtil.getNeighbor
-import dev.dyzjct.kura.util.world.isLiquidBlock
-import dev.dyzjct.kura.util.world.isWater
-import dev.dyzjct.kura.util.extension.fastPos
-import dev.dyzjct.kura.util.extension.position
-import dev.dyzjct.kura.util.extension.positionRotation
-import dev.dyzjct.kura.util.extension.sendSequencedPacket
-import net.minecraft.block.*
-import net.minecraft.entity.Entity
-import net.minecraft.entity.decoration.EndCrystalEntity
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.item.Items
-import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket
-import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket
-import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket
-import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket
-import net.minecraft.util.Hand
-import net.minecraft.util.math.*
-import java.util.*
-import java.util.function.Consumer
-import kotlin.math.abs
+import dev.dyzjct.kura.util.world.BurrowUtil
+import dev.dyzjct.kura.util.world.placeBlock
+import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
+import net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket
+import net.minecraft.network.protocol.game.ServerboundContainerClosePacket
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.*
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.sounds.SoundSource
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal
+import net.minecraft.world.item.BlockItem
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.Vec3
+import java.util.concurrent.ConcurrentHashMap
+import java.util.function.Function
 import kotlin.math.floor
-import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
-object Burrow : Module(
-    name = "Burrow",
-    description = "HanLIngQI Bypass Burrow",
-    category = Category.COMBAT
-) {
-    private var rotate by bsetting("Rotate", true)
-    private var fakeJumpMode = msetting("FakeJumpMode", FakeJumpMode.Strict)
-    private var packetMode = msetting("PacketMode", PacketMode.Normal)
-    private var sneak by bsetting("Sneak", false)
-    private var bypass by bsetting("Bypass", false)
-    private var cancelMotion by bsetting("CancelMotion", false)
-    private var delay by isetting("Delay", 50, 0, 250)
-    private var timer = TimerUtils()
-    private var ignore = false
+/**
+ * Port of Namida's Burrow: escape into the placement volume, then fill the
+ * feet (and optionally head) blocks while the server still sees us at the
+ * spoofed position.
+ */
+object Burrow : Module(name = "Burrow", description = "Clips yourself into a block.", category = Category.COMBAT) {
+    private val rotate = msetting("RotateMode", RotateMode.Normal)
+    private val grimRotation = bsetting("GrimRotation", false).isTrue { rotate.value != RotateMode.None }
+    private val headFill = bsetting("HeadFill", false)
+    private val headFillEnder = bsetting("HeadFillEnder", false).isTrue { headFill.value }
+    private val enderChest = bsetting("EnderChest", true)
+    private val inventory = bsetting("InventorySwap", true)
+    private val packetPlace = bsetting("PacketPlace", true)
+    private val sound = bsetting("Sound", true)
+    private val strictDirection = bsetting("StrictDirection", true)
+    private val breakCrystal = bsetting("Break", true)
+    private val detectMine = bsetting("DetectMining", false)
+    private val disable = bsetting("Disable", true)
+    private val wait = bsetting("Wait", true).isTrue { disable.value }
+    private val blocksPer = isetting("BlocksPer", 4, 1, 4)
+    private val delay = isetting("Delay", 500, 0, 1000)
+    private val moveRange = dsetting("MoveRange", 1.5, 0.5, 2.0, 0.05)
+    private val placeRange = dsetting("PlaceRange", 4.5, 1.0, 6.0, 0.1)
+    private val offset = dsetting("Offset", 3.0, -10.0, 10.0, 0.1)
+
+    private val timer = TickTimer()
+    private val attackTimer = TickTimer()
+    private val mining = ConcurrentHashMap<Int, Pair<BlockPos, Long>>()
+    private var currentPos: Vec3? = null
+
+    @Volatile
+    var isBurrowing = false
+        private set
 
     init {
-        onMotion {
-            val slot =
-                player.hotbarSlots.firstBlock(Blocks.OBSIDIAN) ?: player.hotbarSlots.firstBlock(Blocks.ENDER_CHEST)
-            if (slot == null) {
-                disable()
-                return@onMotion
+        // Namida's BreakManager keeps every breaker's current block; the local
+        // packet copy keeps DetectMining working without requiring BreakESP.
+        safeEventListener<PacketEvents.Receive>(alwaysListening = true) { event ->
+            val packet = event.packet as? ClientboundBlockDestructionPacket ?: return@safeEventListener
+            if (packet.progress == 255) mining.remove(packet.id)
+            else mining[packet.id] = packet.pos.immutable() to System.currentTimeMillis()
+        }
+
+        listener<ConnectionEvent.Disconnect>(alwaysListening = true) {
+            mining.clear()
+            currentPos = null
+            isBurrowing = false
+        }
+
+        safeEventListener<TickEvent.Post> {
+            onUpdate()
+        }
+    }
+
+    override fun onEnable() {
+        timer.reset(-delay.value.toLong())
+        attackTimer.reset(-ATTACK_DELAY)
+    }
+
+    override fun onDisable() {
+        currentPos = null
+        isBurrowing = false
+    }
+
+    private fun SafeClientEvent.onUpdate() {
+        if (!timer.passed(delay.value)) return
+        // Container swaps are only safe in our own inventory menu. Namida aborts
+        // here through EntityUtil.inInventory; this is the Kura equivalent.
+        if (inventory.value && !HotbarManager.run { canInventorySwap() }) return
+        // Blink captures outgoing movement packets, which would queue the whole
+        // escape path and make the placement land at the wrong position.
+        if (Blink.isEnabled) return
+        val box = player.boundingBox
+        // Head blocks can keep intersecting the body after the floor has been mined.
+        // That is a valid starting anchor even though vanilla no longer reports ground.
+        if (!player.onGround() && getCollisions(box.deflate(1.0E-5)).isEmpty()) return
+        val next = getPlan(box)
+        if (next == null) {
+            if (!wait.value && disable.value) disable()
+            return
+        }
+        if (next.placements.isEmpty()) {
+            if (disable.value) disable()
+            return
+        }
+        execute(next)
+    }
+
+    private fun SafeClientEvent.getPlan(box: AABB): Plan? {
+        val origin = player.position()
+        val feetY = floor(origin.y + 0.5).toInt()
+        val feet = BurrowUtil.getPositions(box, feetY.toDouble())
+        val head = if (headFill.value) BurrowUtil.getPositions(box, (feetY + 1).toDouble()) else emptyList()
+        val feetMaterial = getMaterial(false)
+        val headMaterial = getMaterial(true)
+        val desired = ArrayList<Placement>()
+        // Complete the feet footprint before spending the placement budget on HeadFill.
+        for (pos in feet) addTarget(desired, pos, feetMaterial)
+        for (pos in head) addTarget(desired, pos, headMaterial)
+        if (desired.isEmpty()) {
+            val complete = hasFill(feet) && (!headFill.value || hasFill(head))
+            return if (complete) Plan(origin, emptyList(), emptyList()) else null
+        }
+
+        var placements: List<Placement> = emptyList()
+        var path: List<Vec3> = emptyList()
+        val eyeHeight = player.getEyeHeight(player.pose).toDouble()
+        for (target in desired) {
+            if (placements.size >= blocksPer.value) break
+            val candidate = placements + target
+            val shapes = ArrayList<AABB>()
+            for (placement in candidate) {
+                shapes.addAll(getShape(placement.material.block.defaultBlockState(), placement.pos))
             }
-            if (!player.onGround) {
-                toggle()
-                return@onMotion
-            }
-            if (!timer.passedMs(delay.toLong())) {
-                toggle()
-                return@onMotion
-            }
-
-            if (isInWeb(player)) return@onMotion
-
-            if (!spoofHotbarNoCheck(Items.OBSIDIAN, true) {}) return@onMotion
-
-            if (cancelMotion) player.velocity.y = 0.0
-
-            breakCrystal()
-
-            if (canPlace(player.blockPos.down())) {
-                val vec = player.pos.add(0.0, -1.0, 0.0)
-                if (rotate) addRotations(player.blockPos.down(), prio = true)
-                RotationManager.stopRotation()
-                try {
-                    sendPlayerRotation(player.yaw, 90f, false)
-                } finally {
-                    RotationManager.startRotation()
-                }
-                doSneak()
-                placeBlock(player.blockPos.down())
-                place(vec.add(0.3, 0.3, 0.3))
-                place(vec.add(-0.3, 0.3, -0.3))
-                place(vec.add(-0.3, 0.3, 0.3))
-                place(vec.add(0.3, 0.3, -0.3))
-                cancelSneak()
-            }
-            val vec = player.pos
-            if (player.onGround) {
-                when (fakeJumpMode.value) {
-                    FakeJumpMode.Normal -> {
-                        connection.sendPacket(
-                            positionRotation(0.41999998688698)
-                        )
-                        connection.sendPacket(
-                            positionRotation(0.7531999805212)
-                        )
-                        connection.sendPacket(
-                            positionRotation(1.001335979)
-                        )
-                        connection.sendPacket(
-                            positionRotation(1.16610926)
-                        )
-                    }
-
-                    FakeJumpMode.Strict -> {
-                        val selfPos: BlockPos = getFillBlock() ?: return@onMotion
-                        val headFillMode: Boolean = selfPos.y > player.y
-                        val fakeJumpOffset = getFakeJumpOffset(selfPos, headFillMode)
-                        doFakeJump(fakeJumpOffset)
-                    }
-                }
-            }
-
-            if (rotate) addRotations(player.yaw, 90f, prio = true)
-            RotationManager.stopRotation()
-            try {
-                if (rotate) sendPlayerRotation(player.yaw, 90f, player.onGround)
-                doSneak()
-                place(player.pos)
-                place(vec.add(0.3, 0.3, 0.3))
-                place(vec.add(-.3, 0.3, -0.3))
-                place(vec.add(-0.3, 0.3, 0.3))
-                place(vec.add(0.3, 0.3, -0.3))
-                cancelSneak()
-
-                when (packetMode.value) {
-                    PacketMode.Normal -> {
-                        val clip: Vec3i = getClip()
-                        val pos: BlockPos = getFlooredPosition(player as Entity)
-                            .add(0, (clip.y + 4.5).toInt(), 0)
-                        connection.sendPacket(
-                            PlayerMoveC2SPacket.PositionAndOnGround(
-                                pos.x + 0.3, pos.y.toDouble(), pos.z + 0.3, true
-                            )
-                        )
-                    }
-
-                    PacketMode.Strict -> {
-                        connection.sendPacket(positionRotation(1.266109260938214))
-                        connection.sendPacket(positionRotation(3.000000458100))
-                        connection.sendPacket(positionRotation(-2.26158745548))
-                        connection.sendPacket(positionRotation(1.000000000000414))
-                        connection.sendPacket(positionRotation(-1.000000000000414))
-                    }
-
-                    PacketMode.NCP -> {
-                        sendPlayerPos(player.x, player.y + sendPackets(), player.z, false)
-                    }
-
-                    PacketMode.AAC -> {
-                        //极端情况发y1337可以重置击退一样可以不弹
-                        sendPlayerPos(player.x, player.y + 1.16610926093821, player.z, false)
-                        //1.6第一组假跳数据
-                        sendPlayerPos(player.x, player.y + 1.170005801788139, player.z, false)
-                        sendPlayerPos(player.x, player.y + 1.2426308013947485, player.z, false)
-                        //1.2AAC第一次拉回  y 0
-                        sendPlayerPos(player.x, player.y + 2.3400880035762786, player.z, false)
-                        //2.3AAC第二次拉回  y 0 + 2.3 onGround true
-                        sendPlayerPos(player.x, player.y + 2.640088003576279, player.z, true)
-                        //2.6AAC判定飞行第三次拉回
-                        sendPlayerPos(player.x, player.y + sendPackets(), player.z, true)
-                        //拉回之后重新发一次合法包 不然会卡住
-                    }
-
-                    PacketMode.China -> {
-                        var boost = (player.y - 3) * -1
-                        if (player.y >= 65) {
-                            boost -= boost - player.y
+            var accepted = false
+            for (drop in dropCandidates) {
+                for (route in BurrowUtil.getPaths(
+                    origin,
+                    box,
+                    shapes,
+                    moveRange.value,
+                    Function { area -> getCollisions(area) },
+                    drop
+                )) {
+                    val eye = route.last().add(0.0, eyeHeight, 0.0)
+                    val resolved = ArrayList<Placement>(candidate.size)
+                    var valid = true
+                    val counts = HashMap<Int, Int>()
+                    val supports = HashMap<BlockPos, BlockState>()
+                    for (placement in candidate) {
+                        val hit = findHit(placement.pos, eye, supports)
+                        val slot = placement.material.slot
+                        val count = (counts[slot] ?: 0) + 1
+                        counts[slot] = count
+                        if (hit == null || count > player.inventory.getItem(slot).count) {
+                            valid = false
+                            break
                         }
-                        connection.sendPacket(position(-8 + boost))
+                        resolved.add(placement)
+                        supports[placement.pos] = placement.material.block.defaultBlockState()
                     }
-
-                    PacketMode.Xin -> {
-                        //XinBypass
-                        for (i in 0..19) connection.sendPacket(
-                            PlayerMoveC2SPacket.PositionAndOnGround(
-                                player.x, player.y + 1337, player.z, false
-                            )
-                        )
-                        connection.sendPacket(
-                            PlayerMoveC2SPacket.PositionAndOnGround(
-                                player.x, player.y - 1300, player.z, false
-                            )
-                        )
+                    if (valid) {
+                        placements = resolved
+                        path = route
+                        accepted = true
+                        break
                     }
+                }
+                if (accepted) break
+            }
+        }
+        return if (placements.isEmpty()) null else Plan(origin, path, placements)
+    }
 
-                    PacketMode.OFF -> {}
+    private fun SafeClientEvent.addTarget(targets: MutableList<Placement>, pos: BlockPos, material: Material?) {
+        if (material == null || !world.getBlockState(pos).canBeReplaced()) return
+        if (world.isOutsideBuildHeight(pos)) return
+        if (!world.worldBorder.isWithinBounds(pos) || (detectMine.value && isMining(pos))) return
+        val blockers = world.getEntities(player, AABB(pos)) { it.isAlive && it.blocksBuilding }
+        if (blockers.isNotEmpty()) {
+            if (breakCrystal.value) {
+                for (entity in blockers) {
+                    if (entity is EndCrystal) attackWithDelay(entity)
+                }
+            }
+            return
+        }
+        targets.add(Placement(pos.immutable(), material))
+    }
+
+    private fun SafeClientEvent.attackWithDelay(entity: EndCrystal) {
+        // Namida's AntiCheat defaults: 0.2s break delay and a 3 block reach.
+        if (!attackTimer.passed(ATTACK_DELAY)) return
+        if (player.eyePosition.distanceTo(entity.boundingBox.center) > ATTACK_RANGE) return
+        attackTimer.reset()
+        playerController.attack(player, entity)
+        swing()
+        player.resetAttackStrengthTicker()
+    }
+
+    private fun isMining(pos: BlockPos): Boolean {
+        if (PacketMine.isEnabled &&
+            (PacketMine.blockData?.blockPos == pos || PacketMine.doubleData?.blockPos == pos)
+        ) return true
+        val now = System.currentTimeMillis()
+        val iterator = mining.entries.iterator()
+        while (iterator.hasNext()) {
+            val (_, data) = iterator.next()
+            if (now - data.second > MINING_TIMEOUT) {
+                iterator.remove()
+            } else if (data.first == pos) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun SafeClientEvent.hasFill(positions: List<BlockPos>): Boolean {
+        for (pos in positions) {
+            val state = world.getBlockState(pos)
+            if (state.canBeReplaced() || getShape(state, pos).isEmpty()) return false
+        }
+        return positions.isNotEmpty()
+    }
+
+    private fun SafeClientEvent.getMaterial(head: Boolean): Material? {
+        val blocks = when {
+            head && headFillEnder.value -> arrayOf(Blocks.ENDER_CHEST)
+            enderChest.value -> arrayOf(Blocks.CRYING_OBSIDIAN, Blocks.OBSIDIAN, Blocks.ENDER_CHEST)
+            else -> arrayOf(Blocks.CRYING_OBSIDIAN, Blocks.OBSIDIAN)
+        }
+        for (block in blocks) {
+            val slot = findBlockSlot(block) ?: continue
+            val stack = player.inventory.getItem(slot)
+            val item = stack.item
+            if (!stack.isEmpty && item is BlockItem && item.block == block) return Material(block, slot)
+        }
+        return null
+    }
+
+    private fun SafeClientEvent.findBlockSlot(block: Block): Int? {
+        // Kura has no PriorHotbar switch. Use the fullest matching stack so a
+        // nearly empty hotbar stack cannot starve the placement budget; ties
+        // stay on the hotbar to avoid an unnecessary container swap.
+        val maxSlot = if (inventory.value) 35 else 8
+        var bestSlot = -1
+        var bestCount = 0
+        for (slot in 0..maxSlot) {
+            val stack = player.inventory.getItem(slot)
+            val item = stack.item
+            if (!stack.isEmpty && item is BlockItem && item.block == block && stack.count > bestCount) {
+                bestSlot = slot
+                bestCount = stack.count
+            }
+        }
+        return if (bestSlot >= 0) bestSlot else null
+    }
+
+    private fun SafeClientEvent.findHit(pos: BlockPos, eye: Vec3, placed: Map<BlockPos, BlockState>): Hit? {
+        val rangeSq = placeRange.value * placeRange.value
+        var bestHit: Hit? = null
+        var bestDistSq = Double.MAX_VALUE
+        for (direction in Direction.entries) {
+            val support = pos.relative(direction)
+            val state = placed[support] ?: world.getBlockState(support)
+            if (state.canBeReplaced() || state.getCollisionShape(world, support).isEmpty) continue
+            val side = direction.opposite
+            if (strictDirection.value && !BurrowUtil.isVisibleSide(eye, support, side)) continue
+            val hit = Vec3.atCenterOf(support).add(side.stepX * 0.5, side.stepY * 0.5, side.stepZ * 0.5)
+            val distSq = eye.distanceToSqr(hit)
+            if (distSq > rangeSq || distSq >= bestDistSq) continue
+            bestDistSq = distSq
+            bestHit = Hit(support, side, hit)
+        }
+        return bestHit
+    }
+
+    private fun SafeClientEvent.getShape(state: BlockState, pos: BlockPos): List<AABB> {
+        return state.getCollisionShape(world, pos).toAabbs().map { it.move(pos) }
+    }
+
+    private fun SafeClientEvent.getCollisions(box: AABB): List<AABB> {
+        val collisions = ArrayList<AABB>()
+        for (shape in world.getBlockCollisions(player, box)) collisions.addAll(shape.toAabbs())
+        for (shape in world.getEntityCollisions(player, box)) collisions.addAll(shape.toAabbs())
+        if (!world.worldBorder.isWithinBounds(box)) collisions.add(box)
+        return collisions
+    }
+
+    private fun SafeClientEvent.execute(next: Plan) {
+        timer.reset()
+        val oldSlot = player.inventory.selectedSlot
+        var placed = 0
+        val supports = HashMap<BlockPos, BlockState>()
+        val restoreRotation = RotationUtils.serverRotation
+        val eyeHeight = player.getEyeHeight(player.pose).toDouble()
+        isBurrowing = true
+        currentPos = next.origin
+        // Other modules may have queued a rotation for this tick. The escape
+        // packets carry no rotation, and our placement rotation must not be
+        // replaced by their queue, so pause the global rotation manager here.
+        RotationManager.withoutRotation {
+            try {
+                val end = next.path.lastOrNull() ?: next.origin
+                for (point in next.path) {
+                    // A horizontal component does not make a jump grounded. The server
+                    // detects takeoff from an ascending move with onGround=false.
+                    sendPos(point, false)
+                    currentPos = point
+                }
+                for (placement in next.placements) {
+                    if (!world.getBlockState(placement.pos).canBeReplaced()) continue
+                    val activePos = currentPos ?: continue
+                    val hit = findHit(placement.pos, activePos.add(0.0, eyeHeight, 0.0), supports) ?: continue
+                    if (!place(placement, hit, oldSlot, supports.containsKey(hit.support), activePos)) continue
+                    supports[placement.pos] = placement.material.block.defaultBlockState()
+                    placed++
+                }
+                if (placed > 0) {
+                    val y = Math.round(next.origin.y).toDouble() + (3 + offset.value).toInt()
+                    sendPos(Vec3(end.x, y, end.z), true)
+                    sendPos(Vec3(end.x, y + 0.2, end.z), true)
                 }
             } finally {
-                RotationManager.startRotation()
+                if (rotate.value != RotateMode.None) {
+                    connection.send(Rot(restoreRotation.yaw, restoreRotation.pitch, false, false))
+                }
+                currentPos = null
+                isBurrowing = false
             }
-            timer.reset()
-            disable()
         }
+        if (placed > 0 && disable.value) disable()
+    }
 
-        onPacketReceive { event ->
-            if (event.packet is PlayerMoveC2SPacket.PositionAndOnGround) {
-                val pack: PlayerMoveC2SPacket.PositionAndOnGround = event.packet
-                val floored: BlockPos = getPosFloored(player)
-                @Suppress("DEPRECATION")
-                if (world.getBlockState(floored).isSolid && !world.getBlockState(floored.add(0, 1, 0)).isSolid) {
-                    if (bypass && !ignore) {
-                        player.velocity.y = 0.0
-                        if (world.getBlockState(
-                                getPlayerPosFloored(player).add(0, 1, 0)
-                            ).isOpaque
-                        ) {
-                            player.setPosition(player.x, player.y - 1e-10, player.z)
-                            ignore = true
-                            connection.sendPacket(
-                                PlayerMoveC2SPacket.PositionAndOnGround(
-                                    player.x, player.y, player.z, false
-                                )
-                            )
-                            connection.sendPacket(
-                                PlayerMoveC2SPacket.PositionAndOnGround(
-                                    player.x, player.y + 1000, player.z, false
-                                )
-                            )
-                            ignore = false
-                            pack.y = pack.y.roundToInt() - 1e-10
-                        }
-                    }
+    private fun SafeClientEvent.sendPos(point: Vec3, onGround: Boolean) {
+        // The route was checked at the spoofed positions. Local collision flags
+        // describe the original burrow and must not be attached to this movement.
+        connection.send(Pos(point.x, point.y, point.z, onGround, false))
+    }
+
+    private fun SafeClientEvent.place(
+        placement: Placement,
+        hit: Hit,
+        oldSlot: Int,
+        pendingSupport: Boolean,
+        activePos: Vec3
+    ): Boolean {
+        val slot = placement.material.slot
+        val swapped = slot != oldSlot
+        // Hotbar items are a plain selection change; only inventory slots need
+        // the container SWAP predicted by HotbarManager.
+        val useInventorySwap = inventory.value && slot >= 9
+        if (swapped) {
+            if (useInventorySwap) {
+                if (!HotbarManager.run { inventorySwap(slot, oldSlot) }) return false
+            } else {
+                if (slot !in 0..8) return false
+                HotbarManager.run { doSwap(slot) }
+            }
+        }
+        try {
+            if (rotate.value != RotateMode.None) {
+                val eye = activePos.add(0.0, player.getEyeHeight(player.pose).toDouble(), 0.0)
+                val angle = RotationUtils.getRotationToVec2f(eye, hit.point)
+                // Keep the rotation packet at our last spoofed position instead of
+                // undoing the escape movement with the local position.
+                if (grimRotation.value) {
+                    connection.send(
+                        PosRot(activePos.x, activePos.y, activePos.z, angle.x, angle.y, false, false)
+                    )
+                } else {
+                    connection.send(Rot(angle.x, angle.y, false, false))
                 }
             }
-        }
-        disable()
-        timer.reset()
-    }
-
-    private fun SafeClientEvent.place(vec3d: Vec3d) {
-        if (getNeighbor(
-                vec3d.toBlockPos()
-            ) == null
-        ) {
-            return
-        }
-        val pos = vec3d.toBlockPos()
-
-        if (rotate) addRotations(yaw = player.yaw, pitch = 90f, prio = true)
-        placeBlock(pos.down())
-
-        if (!canPlace(pos)) {
-            return
-        }
-        if (getNeighbor(pos) == null) return
-        HotbarManager.onlyItem = Items.OBSIDIAN
-        spoofHotbarNoCheck(Items.OBSIDIAN) {
-            sendSequencedPacket(world) {
-                fastPos(pos, sequence = it)
-            }
-        }
-        HotbarManager.onlyItem = null
-        swing()
-    }
-
-    private fun SafeClientEvent.placeBlock(pos: BlockPos) {
-        if (!canPlace(pos)) return
-        if (rotate) addRotations(yaw = player.yaw, pitch = 90f, prio = true)
-        HotbarManager.onlyItem = Items.OBSIDIAN
-        spoofHotbarNoCheck(Items.OBSIDIAN) {
-            sendSequencedPacket(world) {
-                fastPos(pos, sequence = it)
-            }
-        }
-        HotbarManager.onlyItem = Items.OBSIDIAN
-        swing()
-
-    }
-
-    private fun SafeClientEvent.breakCrystal() {
-        for (entity in world.entities.filter {
-            it is EndCrystalEntity && (it.boundingBox.intersects(Box(player.blockPos)) || it.boundingBox.intersects(
-                Box(
-                    player.pos.add(0.3, 0.0, 0.3).toBlockPos()
-                )
-            ) || it.boundingBox.intersects(
-                Box(
-                    player.pos.add(-0.3, 0.0, 0.3).toBlockPos()
-                )
-            ) || it.boundingBox.intersects(
-                Box(
-                    player.pos.add(-0.3, 0.0, -0.3).toBlockPos()
-                )
-            ) || it.boundingBox.intersects(Box(player.pos.add(0.3, 0.0, -0.3).toBlockPos())))
-        }) {
-            if (entity is EndCrystalEntity) {
-                if (rotate) addRotations(vec3d = entity.blockPos.toCenterPos(), prio = true)
-                connection.sendPacket(
-                    PlayerInteractEntityC2SPacket.attack(
-                        world.getEntityById(entity.id), player.isSneaking
-                    )
-                )
-                connection.sendPacket(HandSwingC2SPacket(Hand.MAIN_HAND))
-            }
-        }
-    }
-
-    private fun SafeClientEvent.getFillBlock(): BlockPos? {
-        @Suppress("DEPRECATION")
-        val collect: List<BlockPos> = getFeetBlock(0).stream().filter { blockPos: BlockPos? ->
-            !world.getBlockState(blockPos).isSolid
-        }.filter { p: BlockPos -> !cantBlockPlace(p) }.limit(1L).toList()
-        return if (collect.isEmpty()) {
-            null
-        } else collect[0]
-    }
-
-    private fun SafeClientEvent.cantBlockPlace(blockPos: BlockPos): Boolean {
-        return if (world.getBlockState(blockPos.add(0, 0, 1)).block === Blocks.AIR && world.getBlockState(
-                blockPos.add(0, 0, -1)
-            ).block === Blocks.AIR && world.getBlockState(blockPos.add(1, 0, 0))
-                .block === Blocks.AIR && world.getBlockState(blockPos.add(-1, 0, 0))
-                .block === Blocks.AIR && world.getBlockState(blockPos.add(0, 1, 0))
-                .block === Blocks.AIR && world.getBlockState(blockPos.add(0, -1, 0)).block === Blocks.AIR
-        ) {
-            true
-        } else !world.getBlockState(blockPos).isAir && world.getBlockState(blockPos).block !== Blocks.FIRE
-    }
-
-    private fun SafeClientEvent.getFeetBlock(yOff: Int): LinkedHashSet<BlockPos> {
-        val set = LinkedHashSet<BlockPos>()
-        set.add(BlockPos.ofFloored(player.getPos().add(0.0, yOff.toDouble(), 0.0)))
-        set.add(BlockPos.ofFloored(player.getPos().add(0.3, yOff.toDouble(), 0.3)))
-        set.add(BlockPos.ofFloored(player.getPos().add(-0.3, yOff.toDouble(), 0.3)))
-        set.add(BlockPos.ofFloored(player.getPos().add(0.3, yOff.toDouble(), -0.3)))
-        set.add(BlockPos.ofFloored(player.getPos().add(-0.3, yOff.toDouble(), -0.3)))
-        return set
-    }
-
-    private fun SafeClientEvent.getClip(): Vec3i {
-        val playerPos = player.blockPos
-
-        if (isSelfBurrowClipPos(playerPos.add(0, 5, 0))) return Vec3i(0, 5, 0)
-        if (isSelfBurrowClipPos(playerPos.add(0, 5, 0))) return Vec3i(0, 5, 0)
-        if (isSelfBurrowClipPos(playerPos.add(0, 5, 0))) return Vec3i(0, 5, 0)
-        if (isSelfBurrowClipPos(playerPos.add(0, 5, 0))) return Vec3i(0, 5, 0)
-        return if (isSelfBurrowClipPos(playerPos.add(0, 5, 0))) Vec3i(0, 5, 0) else Vec3i(0, 5, 0)
-    }
-
-    @Suppress("DEPRECATION")
-    private fun SafeClientEvent.isSelfBurrowClipPos(p: BlockPos): Boolean {
-        return !world.getBlockState(p).isSolid && !world.getBlockState(
-            p.add(
-                0, 4, 0
+            val hitResult = BlockHitResult(hit.point, hit.side, hit.support, false)
+            val accepted = placeBlock(
+                hitResult,
+                InteractionHand.MAIN_HAND,
+                rotate = false,
+                packet = packetPlace.value || pendingSupport,
+                sneak = false,
+                swing = true,
+                renderPos = placement.pos,
+                sound = false
             )
-        ).isSolid
-    }
-
-    private fun SafeClientEvent.getFakeJumpOffset(burBlock: BlockPos, headFillMode: Boolean): List<Vec3d> {
-        val offsets: MutableList<Vec3d> = LinkedList()
-        if (headFillMode) {
-            if (fakeBoXxCheck(this.player, Vec3d(0.0, 2.0, 0.0))) {
-                val offVec: Vec3d = direction(burBlock)
-                offsets.add(
-                    Vec3d(
-                        this.player.x + offVec.x * 0.42132, this.player.y + 0.4199999868869781,
-                        this.player.z + offVec.z * 0.42132
-                    )
-                )
-                offsets.add(
-                    Vec3d(
-                        this.player.x + offVec.x * 0.95, this.player.y + 0.7531999805212017,
-                        this.player.z + offVec.z * 0.95
-                    )
-                )
-                offsets.add(
-                    Vec3d(
-                        this.player.x + offVec.x * 1.03, this.player.y + 0.9999957640154541,
-                        this.player.z + offVec.z * 1.03
-                    )
-                )
-                offsets.add(
-                    Vec3d(
-                        this.player.x + offVec.x * 1.0933, this.player.y + 1.1661092609382138,
-                        this.player.z + offVec.z * 1.0933
-                    )
-                )
-            } else {
-                val offVec2: Vec3d = direction(burBlock)
-                offsets.add(
-                    Vec3d(
-                        this.player.x + offVec2.x * 0.42132, this.player.y + 0.12160004615784,
-                        this.player.z + offVec2.z * 0.42132
-                    )
-                )
-                offsets.add(
-                    Vec3d(
-                        this.player.x + offVec2.x * 0.95, this.player.y + 0.200000047683716,
-                        this.player.z + offVec2.z * 0.95
-                    )
-                )
-                offsets.add(
-                    Vec3d(
-                        this.player.x + offVec2.x * 1.03, this.player.y + 0.200000047683716,
-                        this.player.z + offVec2.z * 1.03
-                    )
-                )
-                offsets.add(
-                    Vec3d(
-                        this.player.x + offVec2.x * 1.0933, this.player.y + 0.12160004615784,
-                        this.player.z + offVec2.z * 1.0933
-                    )
-                )
-            }
-        } else if (fakeBoXxCheck(this.player, Vec3d(0.0, 2.0, 0.0))) {
-            offsets.add(Vec3d(this.player.x, this.player.y + 0.4199999868869781, this.player.z))
-            offsets.add(Vec3d(this.player.x, this.player.y + 0.7531999805212017, this.player.z))
-            offsets.add(Vec3d(this.player.x, this.player.y + 0.9999957640154541, this.player.z))
-            offsets.add(Vec3d(this.player.x, this.player.y + 1.1661092609382138, this.player.z))
-        } else {
-            val offVec3: Vec3d = direction(burBlock)
-            offsets.add(
-                Vec3d(
-                    player.x + offVec3.x * 0.42132, player.y + 0.12160004615784,
-                    player.z + offVec3.z * 0.42132
-                )
-            )
-            offsets.add(
-                Vec3d(
-                    player.x + offVec3.x * 0.95, player.y + 0.200000047683716,
-                    player.z + offVec3.z * 0.95
-                )
-            )
-            offsets.add(
-                Vec3d(
-                    player.x + offVec3.x * 1.03, player.y + 0.200000047683716,
-                    player.z + offVec3.z * 1.03
-                )
-            )
-            offsets.add(
-                Vec3d(
-                    player.x + offVec3.x * 1.0933, player.y + 0.12160004615784,
-                    player.z + offVec3.z * 1.0933
-                )
-            )
-        }
-        return offsets
-    }
-
-    private fun SafeClientEvent.doFakeJump(offsets: List<Vec3d>?) {
-        if (offsets == null) {
-            return
-        }
-        offsets.forEach(Consumer { vec: Vec3d? ->
-            if (vec == null || vec == Vec3d(0.0, 0.0, 0.0)) {
-                return@Consumer
-            }
-            sendPlayerPos(vec.x, vec.y, vec.z, true)
-        })
-    }
-
-    private fun SafeClientEvent.sendPlayerRotation(yaw: Float, pitch: Float, onGround: Boolean) {
-        connection.sendPacket(PlayerMoveC2SPacket.LookAndOnGround(yaw, pitch, onGround))
-    }
-
-    fun SafeClientEvent.direction(burBlockPos: BlockPos): Vec3d {
-        val playerPos: BlockPos = player.blockPos
-        val centerPos = burBlockPos.toCenterPos()
-        val subtracted: Vec3d = player.getPos().subtract(centerPos)
-        var off = Vec3d.ZERO
-        if (abs(subtracted.x) >= abs(subtracted.z) && abs(subtracted.x) > 0.2) {
-            off = if (subtracted.x > 0.0) {
-                Vec3d(0.8 - subtracted.x, 0.0, 0.0)
-            } else {
-                Vec3d(-0.8 - subtracted.x, 0.0, 0.0)
-            }
-        } else if (abs(subtracted.z) >= abs(subtracted.x) && abs(subtracted.z) > 0.2) {
-            off = if (subtracted.z > 0.0) {
-                Vec3d(0.0, 0.0, 0.8 - subtracted.z)
-            } else {
-                Vec3d(0.0, 0.0, -0.8 - subtracted.z)
-            }
-        } else if (burBlockPos == playerPos) {
-            val facList: MutableList<Direction> = ArrayList()
-            for (dir in Direction.entries) {
-                if (dir == Direction.UP || dir == Direction.DOWN) continue
-                if (!solid(playerPos.offset(dir)) && !solid(
-                        playerPos.offset(dir).offset(Direction.UP)
-                    )
-                ) {
-                    facList.add(dir)
-                }
-            }
-            val vec3d = Vec3d.ZERO
-            val offVec1 = arrayOfNulls<Vec3d>(1)
-            val offVec2 = arrayOfNulls<Vec3d>(1)
-            facList.sortWith { dir1: Direction, dir2: Direction ->
-                offVec1[0] = vec3d.add(
-                    Vec3d(
-                        dir1.offsetX.toDouble(),
-                        dir1.offsetY.toDouble(),
-                        dir1.offsetZ.toDouble()
-                    ).multiply(0.5)
-                )
-                offVec2[0] = vec3d.add(
-                    Vec3d(
-                        dir2.offsetX.toDouble(),
-                        dir2.offsetY.toDouble(),
-                        dir2.offsetZ.toDouble()
-                    ).multiply(0.5)
-                )
-                (sqrt(
-                    player.squaredDistanceTo(
-                        offVec1[0]!!.x,
-                        player.y,
-                        offVec1[0]!!.z
-                    )
-                ) - sqrt(
-                    player.squaredDistanceTo(
-                        offVec2[0]!!.x,
-                        player.y,
-                        offVec2[0]!!.z
-                    )
-                )).toInt()
-            }
-            if (facList.size > 0) {
-                off = Vec3d(facList[0].offsetX.toDouble(), facList[0].offsetY.toDouble(), facList[0].offsetZ.toDouble())
-            }
-        }
-        return off
-    }
-
-    private fun playerPos(targetEntity: PlayerEntity): BlockPos {
-        return BlockPos(
-            floor(targetEntity.x).toInt(),
-            targetEntity.y.roundToInt(),
-            floor(targetEntity.z).toInt()
-        )
-    }
-
-    private fun SafeClientEvent.sendPackets(): Double {
-        if (solid(playerPos(player).multiply(2))) {
-            return 0.0
-        }
-        if (solid(playerPos(player).multiply(3))) {
-            return 1.2
-        }
-        for (i in 4..5) {
-            if (solid(playerPos(player).multiply(i))) {
-                return 2.2 + i - 4.0
-            }
-        }
-        return 10.0
-    }
-
-    private fun SafeClientEvent.solid(blockPos: BlockPos?): Boolean {
-        val block: Block = world.getBlockState(blockPos).block
-        return !(block is AbstractFireBlock || block is FluidBlock || block is AirBlock)
-    }
-
-    private fun SafeClientEvent.fakeBoXxCheck(player: PlayerEntity, offset: Vec3d): Boolean {
-        val futurePos = player.getPos().add(offset)
-
-        return world.isAir(futurePos.add(0.4, 0.0, 0.4).toBlockPos()) && world.isAir(
-            futurePos.add(-0.4, 0.0, 0.4).toBlockPos()
-        ) && world.isAir(
-            futurePos.add(
-                0.4,
-                0.0,
-                -0.4
-            ).toBlockPos()
-        ) && world.isAir(futurePos.add(-0.4, 0.0, 0.4).toBlockPos())
-    }
-
-    private fun SafeClientEvent.sendPlayerPos(x: Double, y: Double, z: Double, onGround: Boolean) {
-        connection.sendPacket(PlayerMoveC2SPacket.PositionAndOnGround(x, y, z, onGround))
-    }
-
-    private fun SafeClientEvent.canPlace(pos: BlockPos): Boolean {
-        return world.isAir(pos) || world.getBlockState(pos).isWater || world.getBlockState(pos).isLiquidBlock || world.getBlockState(
-            pos
-        ).block is FireBlock
-    }
-
-    private fun SafeClientEvent.doSneak() {
-        if (sneak) {
-            connection.sendPacket(
-                ClientCommandC2SPacket(
+            if (accepted && sound.value) {
+                world.playSound(
                     player,
-                    ClientCommandC2SPacket.Mode.PRESS_SHIFT_KEY
+                    placement.pos,
+                    SoundEvents.STONE_PLACE,
+                    SoundSource.BLOCKS,
+                    1.0f,
+                    0.8f
                 )
-            )
+            }
+            return accepted
+        } finally {
+            if (swapped) {
+                if (useInventorySwap) {
+                    HotbarManager.run { inventorySwap(slot, oldSlot, restore = true) }
+                    if (CombatSystem.inventorySync &&
+                        mc.gui.screen() == null &&
+                        player.containerMenu === player.inventoryMenu &&
+                        player.containerMenu.carried.isEmpty
+                    ) {
+                        connection.send(ServerboundContainerClosePacket(player.containerMenu.containerId))
+                    }
+                } else {
+                    HotbarManager.run { doSwap(oldSlot) }
+                }
+            }
         }
     }
 
-    private fun getFlooredPosition(entity: Entity): BlockPos {
-        return BlockPos(
-            floor(entity.x).toInt(), entity.y.roundToInt().toDouble().toInt(), floor(entity.z).toInt()
-        )
-    }
+    private data class Material(val block: Block, val slot: Int)
+    private data class Hit(val support: BlockPos, val side: Direction, val point: Vec3)
+    private data class Placement(val pos: BlockPos, val material: Material)
+    private data class Plan(val origin: Vec3, val path: List<Vec3>, val placements: List<Placement>)
+    private enum class RotateMode { Normal, None }
 
-    private fun getPlayerPosFloored(player: Entity): BlockPos {
-        return BlockPos(
-            floor(player.x).toInt(), floor(player.y).toInt(), floor(player.z).toInt()
-        )
-    }
+    private val dropCandidates = doubleArrayOf(0.0, -0.8, -1.05)
 
-    private fun getPosFloored(player: Entity): BlockPos {
-        return BlockPos(
-            floor(player.x).toInt(), floor(player.y + 0.2).toInt(), floor(player.z).toInt()
-        )
-    }
-
-    private fun SafeClientEvent.cancelSneak() {
-        connection.sendPacket(
-            ClientCommandC2SPacket(
-                player,
-                ClientCommandC2SPacket.Mode.RELEASE_SHIFT_KEY
-            )
-        )
-    }
-
-//    private fun SafeClientEvent.headCheck(): Boolean {
-//        return (!world.isAir(
-//            player.pos.add(-0.3, 2.0, 0.3).toBlockPos()
-//        ) && player.boundingBox.intersects(player.pos.add(-0.3, 0.0, 0.3).toBlockPos().toBox())) ||
-//                (!world.isAir(
-//                    player.pos.add(0.3, 2.0, -0.3).toBlockPos()
-//                ) && player.boundingBox.intersects(player.pos.add(0.3, 0.0, -0.3).toBlockPos().toBox())) ||
-//                (!world.isAir(
-//                    player.pos.add(-0.3, 2.0, 0.3).toBlockPos()
-//                ) && player.boundingBox.intersects(player.pos.add(-0.3, 0.0, 0.3).toBlockPos().toBox())) ||
-//                (!world.isAir(
-//                    player.pos.add(-0.3, 2.0, -0.3).toBlockPos()
-//                ) && player.boundingBox.intersects(player.pos.add(-0.3, 0.0, -0.3).toBlockPos().toBox())) ||
-//                (!world.isAir(player.blockPos.up(2)) && player.boundingBox.intersects(player.blockPos.toBox()))
-//    }
-
-    private enum class PacketMode(override val displayName: CharSequence) : DisplayEnum {
-        Normal("Normal"),
-        Strict("Strict"),
-        NCP("NCP"),
-        AAC("AAC"),
-        China("China"),
-        Xin("Xin"),
-        OFF("Off")
-    }
-
-    private enum class FakeJumpMode(override val displayName: CharSequence) : DisplayEnum {
-        Normal("Normal"),
-        Strict("Strict")
-    }
+    private const val ATTACK_DELAY = 200L
+    private const val ATTACK_RANGE = 3.0
+    private const val MINING_TIMEOUT = 4000L
 }

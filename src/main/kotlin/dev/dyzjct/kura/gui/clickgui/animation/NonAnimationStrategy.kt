@@ -2,7 +2,7 @@ package dev.dyzjct.kura.gui.clickgui.animation
 
 import dev.dyzjct.kura.gui.clickgui.component.Component
 import dev.dyzjct.kura.gui.clickgui.render.DrawDelegate
-import net.minecraft.client.gui.DrawContext
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 object NonAnimationStrategy : AnimationStrategy {
     override fun onBind(component: Component) {
@@ -18,7 +18,7 @@ object NonAnimationStrategy : AnimationStrategy {
     override fun onClose() {
     }
 
-    override fun onRender(drawContext: DrawContext, mouseX: Float, mouseY: Float, component: Component) {
+    override fun onRender(drawContext: GuiGraphicsExtractor, mouseX: Float, mouseY: Float, component: Component) {
         component.renderDelegate(drawContext, mouseX, mouseY)
     }
 

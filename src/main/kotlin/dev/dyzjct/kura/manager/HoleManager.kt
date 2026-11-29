@@ -14,8 +14,8 @@ import dev.dyzjct.kura.util.world.hole.HoleInfo
 import dev.dyzjct.kura.util.world.hole.HoleUtils.checkHoleM
 import dev.dyzjct.kura.util.world.hole.SurroundUtils.betterPosition
 import dev.dyzjct.kura.util.world.hole.SurroundUtils.flooredPosition
-import net.minecraft.entity.Entity
-import net.minecraft.util.math.BlockPos
+import net.minecraft.world.entity.Entity
+import net.minecraft.core.BlockPos
 import dev.dyzjct.kura.util.math.distanceSqTo
 import dev.dyzjct.kura.event.eventbus.*
 import java.util.concurrent.ConcurrentHashMap
@@ -47,7 +47,7 @@ object HoleManager : AlwaysListening {
         safeEventListener<WorldEvent.RenderUpdate> {
             defaultScope.launch {
                 val playerPos = player.flooredPosition
-                val mutablePos = BlockPos.Mutable()
+                val mutablePos = BlockPos.MutableBlockPos()
 
                 val sequence = sequence {
                     for (x in it.blockPos.x + 2 downTo it.blockPos.x - 1) {
@@ -67,7 +67,7 @@ object HoleManager : AlwaysListening {
         safeEventListener<WorldEvent.ClientBlockUpdate> {
             defaultScope.launch {
                 val playerPos = player.flooredPosition
-                val mutablePos = BlockPos.Mutable()
+                val mutablePos = BlockPos.MutableBlockPos()
 
                 val sequence = sequence {
                     for (x in it.pos.x + 2 downTo it.pos.x - 1) {
@@ -115,7 +115,7 @@ object HoleManager : AlwaysListening {
 
     fun getHoleBelow(pos: BlockPos, yRange: Int, predicate: Predicate<HoleInfo>): HoleInfo? {
         for (yOffset in -64..yRange) {
-            val offset = pos.down(yOffset)
+            val offset = pos.below(yOffset)
             val info = getHoleInfo(offset)
             if (info.isHole && predicate.test(info)) return info
         }
@@ -158,7 +158,7 @@ object HoleManager : AlwaysListening {
     private fun SafeClientEvent.updatePos(force: Boolean) {
         val playerPos = player.flooredPosition
         val checked = LongOpenHashSet()
-        val mutablePos = BlockPos.Mutable()
+        val mutablePos = BlockPos.MutableBlockPos()
 
         var modified = false
 
@@ -180,7 +180,7 @@ object HoleManager : AlwaysListening {
         }
     }
 
-    private fun SafeClientEvent.updatePosSequence(sequence: Sequence<BlockPos.Mutable>) {
+    private fun SafeClientEvent.updatePosSequence(sequence: Sequence<BlockPos.MutableBlockPos>) {
         val playerPos = player.flooredPosition
         val checked = LongOpenHashSet()
 
@@ -197,10 +197,10 @@ object HoleManager : AlwaysListening {
         }
     }
 
-    private fun SafeClientEvent.updatePos(playerPos: BlockPos, checked: LongSet, pos: BlockPos.Mutable): Boolean {
+    private fun SafeClientEvent.updatePos(playerPos: BlockPos, checked: LongSet, pos: BlockPos.MutableBlockPos): Boolean {
         val long = pos.asLong()
         if (checked.contains(long)) return false
-        if (pos.getSquaredDistance(playerPos) > RANGE_SQ) return false
+        if (pos.distSqr(playerPos) > RANGE_SQ) return false
 
         val holeInfo = checkHoleM(pos)
         return if (!holeInfo.isHole) {

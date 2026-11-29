@@ -1,19 +1,19 @@
 package dev.dyzjct.kura.module.modules.crystal
 
-import net.minecraft.entity.decoration.EndCrystalEntity
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal
 
 open class BreakInfo(
-    open val crystal: EndCrystalEntity,
+    open val crystal: EndCrystal?,
     open val selfDamage: Float,
     open val targetDamage: Double
 ) {
-    class Mutable : BreakInfo(DUMMY_CRYSTAL, Float.MAX_VALUE, AutoCrystal.forcePlaceDmg.value) {
+    class Mutable : BreakInfo(null, Float.MAX_VALUE, -1.0) {
         override var crystal = super.crystal; private set
         override var selfDamage = super.selfDamage; private set
         override var targetDamage = super.targetDamage; private set
 
         fun update(
-            target: EndCrystalEntity,
+            target: EndCrystal,
             selfDamage: Float,
             targetDamage: Double
         ) {
@@ -23,20 +23,18 @@ open class BreakInfo(
         }
 
         fun clear() {
-            update(DUMMY_CRYSTAL, Float.MAX_VALUE, AutoCrystal.forcePlaceDmg.value)
+            crystal = null
+            selfDamage = Float.MAX_VALUE
+            targetDamage = -1.0
         }
     }
 
     fun takeValid(): BreakInfo? {
         return this.takeIf {
-            crystal !== DUMMY_CRYSTAL
+            crystal != null
                     && selfDamage != Float.MAX_VALUE
-                    && targetDamage != AutoCrystal.forcePlaceDmg.value
+                    && targetDamage >= 0.0
         }
     }
 
-    companion object {
-        @Suppress("NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
-        private val DUMMY_CRYSTAL = EndCrystalEntity(null, 0.0, 0.0, 0.0)
-    }
 }

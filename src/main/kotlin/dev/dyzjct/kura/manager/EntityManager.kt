@@ -5,16 +5,17 @@ import dev.dyzjct.kura.event.events.TickEvent
 import dev.dyzjct.kura.event.events.WorldEvent
 import dev.dyzjct.kura.event.eventbus.AlwaysListening
 import dev.dyzjct.kura.event.eventbus.listener
-import dev.dyzjct.kura.event.eventbus.safeParallelListener
+import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.util.entity.EntityUtils.preventEntitySpawning
-import net.minecraft.client.network.ClientPlayerEntity
-import net.minecraft.entity.Entity
-import net.minecraft.entity.LivingEntity
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.util.math.Box
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.player.Player
+import net.minecraft.world.phys.AABB
 
 @Suppress("NOTHING_TO_INLINE")
 object EntityManager : AlwaysListening {
+    @Volatile
     private var entity0 = emptyList<Entity>()
     val entity: List<Entity>
         get() = entity0
@@ -23,8 +24,8 @@ object EntityManager : AlwaysListening {
     val livingBase: List<LivingEntity>
         get() = livingBase0
 
-    private var players0 = emptyList<PlayerEntity>()
-    val players: List<PlayerEntity>
+    private var players0 = emptyList<Player>()
+    val players: List<Player>
         get() = players0
 
     fun onInit() {
@@ -40,7 +41,7 @@ object EntityManager : AlwaysListening {
             if (it.entity is LivingEntity) {
                 livingBase0 = livingBase0 + it.entity
 
-                if (it.entity is ClientPlayerEntity) {
+                if (it.entity is LocalPlayer) {
                     players0 = players0 + it.entity
                 }
             }
@@ -52,20 +53,21 @@ object EntityManager : AlwaysListening {
             if (it.entity is LivingEntity) {
                 livingBase0 = livingBase0 - it.entity
 
-                if (it.entity is ClientPlayerEntity) {
+                if (it.entity is LocalPlayer) {
                     players0 = players0 - it.entity
                 }
             }
         }
 
-        safeParallelListener<TickEvent.Post> {
-            entity0 = world.entities.toList()
-            livingBase0 = world.entities.filterIsInstance<LivingEntity>()
-            players0 = world.players.toList()
+        safeEventListener<TickEvent.Post>(true) {
+            val entities = world.entitiesForRendering().toList()
+            entity0 = entities
+            livingBase0 = entities.filterIsInstance<LivingEntity>()
+            players0 = world.players().toList()
         }
     }
 
-    inline fun checkEntityCollision(box: Box, noinline predicate: (Entity) -> Boolean): Boolean {
+    inline fun checkEntityCollision(box: AABB, noinline predicate: (Entity) -> Boolean): Boolean {
         return entity.asSequence()
             .filter { it.isAlive }
             .filter { it.preventEntitySpawning }
@@ -74,7 +76,7 @@ object EntityManager : AlwaysListening {
             .none()
     }
 
-    inline fun checkEntityCollision(box: Box, ignoreEntity: Entity): Boolean {
+    inline fun checkEntityCollision(box: AABB, ignoreEntity: Entity): Boolean {
         return entity.asSequence()
             .filter { it.isAlive }
             .filter { it.preventEntitySpawning }
@@ -83,7 +85,7 @@ object EntityManager : AlwaysListening {
             .none()
     }
 
-    inline fun checkEntityCollision(box: Box): Boolean {
+    inline fun checkEntityCollision(box: AABB): Boolean {
         return entity.asSequence()
             .filter { it.isAlive }
             .filter { it.preventEntitySpawning }
@@ -91,7 +93,7 @@ object EntityManager : AlwaysListening {
             .none()
     }
 
-    inline fun checkAnyEntity(box: Box, noinline predicate: (Entity) -> Boolean): Boolean {
+    inline fun checkAnyEntity(box: AABB, noinline predicate: (Entity) -> Boolean): Boolean {
         return entity.asSequence()
             .filter { it.isAlive }
             .filter { it.boundingBox.intersects(box) }
@@ -99,7 +101,7 @@ object EntityManager : AlwaysListening {
             .none()
     }
 
-    inline fun checkAnyEntity(box: Box, ignoreEntity: Entity): Boolean {
+    inline fun checkAnyEntity(box: AABB, ignoreEntity: Entity): Boolean {
         return entity.asSequence()
             .filter { it.isAlive }
             .filter { it != ignoreEntity }
@@ -107,7 +109,7 @@ object EntityManager : AlwaysListening {
             .none()
     }
 
-    inline fun checkAnyEntity(box: Box): Boolean {
+    inline fun checkAnyEntity(box: AABB): Boolean {
         return entity.asSequence()
             .filter { it.isAlive }
             .filter { it.boundingBox.intersects(box) }

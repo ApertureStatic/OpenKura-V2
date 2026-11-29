@@ -11,10 +11,9 @@ import dev.dyzjct.kura.manager.NotificationManager
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.hud.NotificationHUD
-import dev.dyzjct.kura.module.modules.client.Sound
-import net.minecraft.entity.EntityStatuses
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.network.packet.s2c.play.EntityStatusS2CPacket
+import net.minecraft.world.entity.EntityEvent
+import net.minecraft.world.entity.player.Player
+import net.minecraft.network.protocol.game.ClientboundEntityEventPacket
 import java.util.concurrent.ConcurrentHashMap
 
 object TotemPopCounter : Module(
@@ -23,7 +22,7 @@ object TotemPopCounter : Module(
     category = Category.MISC
 ) {
     private var mode = msetting("Mode", Mode.Both)
-    private var playerList = ConcurrentHashMap<PlayerEntity, Int>()
+    private var playerList = ConcurrentHashMap<Player, Int>()
 
     enum class Mode {
         Notification, Chat, Both
@@ -31,9 +30,9 @@ object TotemPopCounter : Module(
 
     init {
         onPacketReceive { event ->
-            if (event.packet is EntityStatusS2CPacket) {
+            if (event.packet is ClientboundEntityEventPacket) {
                 val players = event.packet.getEntity(world)
-                if (event.packet.status == EntityStatuses.USE_TOTEM_OF_UNDYING && players is PlayerEntity) {
+                if (event.packet.eventId == EntityEvent.PROTECTED_FROM_DEATH && players is Player) {
                     if (playerList.containsKey(players)) {
                         playerList[players]?.let {
                             playerList[players] = it + 1
@@ -78,7 +77,7 @@ object TotemPopCounter : Module(
 
         safeEventListener<TickEvent.Pre> {
             playerList.forEach {
-                if (!EntityManager.players.contains(it.key) && it.key.isDead) {
+                if (!EntityManager.players.contains(it.key) && it.key.isDeadOrDying) {
                     if (it.key.name.string != player.name.string) {
                         if (mode.value == Mode.Chat || mode.value == Mode.Both) {
                             ChatUtil.sendMessage("${ChatUtil.GREEN}${it.key.name.string} died after popped ${ChatUtil.RED}${it.value} ${ChatUtil.GREEN} totems!")
@@ -87,13 +86,6 @@ object TotemPopCounter : Module(
                             NotificationManager.addNotification(
                                 "${ChatUtil.GREEN}${it.key.name.string} died after popped ${ChatUtil.RED}${it.value} ${ChatUtil.GREEN} totems!"
                             )
-                        }
-                        if (Sound.isEnabled && Sound.ezz) {
-                            Kura::class.java.getResourceAsStream("/assets/kura/sounds/EZ.wav")?.let { sound ->
-                                SoundPlayer(sound).play(Sound.volume)
-                            } ?: run {
-                                NotificationManager.addNotification("${ChatUtil.YELLOW}SoundFailed!")
-                            }
                         }
                         playerList.remove(it.key)
                     } else if (it.key.name.string == player.name.string) {
@@ -104,13 +96,6 @@ object TotemPopCounter : Module(
                             NotificationManager.addNotification(
                                 "${ChatUtil.RED}I died after popped${it.value}  totems!"
                             )
-                        }
-                        if (Sound.isEnabled && Sound.ezz) {
-                            Kura::class.java.getResourceAsStream("/assets/kura/sounds/EZ.wav")?.let { sound ->
-                                SoundPlayer(sound).play(Sound.volume)
-                            } ?: run {
-                                NotificationManager.addNotification("${ChatUtil.YELLOW}SoundFailed!")
-                            }
                         }
                         playerList.remove(it.key)
                     }

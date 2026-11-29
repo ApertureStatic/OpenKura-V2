@@ -27,8 +27,8 @@ class CommandBuilder(
         appendArgument(AnyArgument(nextIndex), block)
     }
 
-    fun irc(block: CommandBuilder.(AnyArgument) -> Unit) {
-        appendArgument(AnyArgument(nextIndex), block)
+    fun greedy(block: CommandBuilder.(GreedyAnyArgument) -> Unit) {
+        appendArgument(GreedyAnyArgument(nextIndex), block)
     }
 
 

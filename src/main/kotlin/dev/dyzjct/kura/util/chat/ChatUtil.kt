@@ -2,8 +2,8 @@ package dev.dyzjct.kura.util.chat
 
 import dev.dyzjct.kura.Kura
 import dev.dyzjct.kura.mixins.IChatHud
-import net.minecraft.client.MinecraftClient
-import net.minecraft.text.Text
+import net.minecraft.client.Minecraft
+import net.minecraft.network.chat.Component
 
 @Suppress("UNUSED")
 object ChatUtil {
@@ -58,36 +58,52 @@ object ChatUtil {
     }
 
     fun sendMessage(message: String) {
+        val mc = Minecraft.getInstance() ?: return
+        if (!mc.isSameThread) {
+            mc.execute { sendMessage(message) }
+            return
+        }
         tempMsg?.let { temp ->
             if (temp == message) {
                 msgCount++
-                MinecraftClient.getInstance().inGameHud?.let { gameHUD ->
-                    val text = Text.literal("${bracketBuilder(AQUA + Kura.MOD_NAME)} $message [x$msgCount]")
-                    gameHUD.chatHud?.addMessage(text)
+                mc.gui?.let { gameHUD ->
+                    val text = Component.literal("${bracketBuilder(AQUA + Kura.MOD_NAME)} $message [x$msgCount]")
+                    gameHUD.hud?.chat?.addClientSystemMessage(text)
                 }
             } else {
                 msgCount = 0
-                MinecraftClient.getInstance().inGameHud?.let { gameHUD ->
-                    val text = Text.literal("${bracketBuilder(DARK_PURPLE + Kura.MOD_NAME)} $message")
-                    gameHUD.chatHud?.addMessage(text)
+                mc.gui?.let { gameHUD ->
+                    val text = Component.literal("${bracketBuilder(DARK_PURPLE + Kura.MOD_NAME)} $message")
+                    gameHUD.hud?.chat?.addClientSystemMessage(text)
                 }
             }
         } ?: run {
-            MinecraftClient.getInstance().inGameHud?.let { gameHUD ->
-                val text = Text.literal("${bracketBuilder(DARK_PURPLE + Kura.MOD_NAME)} $message")
-                gameHUD.chatHud?.addMessage(text)
+            mc.gui?.let { gameHUD ->
+                val text = Component.literal("${bracketBuilder(DARK_PURPLE + Kura.MOD_NAME)} $message")
+                gameHUD.hud?.chat?.addClientSystemMessage(text)
             }
         }
         tempMsg = message
     }
 
     fun sendNoSpamMessage(message: String) {
-        val text = Text.literal("${bracketBuilder(DARK_PURPLE + Kura.MOD_NAME)} $message")
-        (MinecraftClient.getInstance().inGameHud.chatHud as IChatHud).kuraAddMessage(text, text.hashCode())
+        val text = Component.literal("${bracketBuilder(DARK_PURPLE + Kura.MOD_NAME)} $message")
+        addKuraMessage(text, text.hashCode())
     }
 
     fun sendMessageWithID(message: String, id: Int) {
-        val text = Text.literal("${bracketBuilder(DARK_PURPLE + Kura.MOD_NAME)} $message")
-        (MinecraftClient.getInstance().inGameHud.chatHud as IChatHud).kuraAddMessage(text, id)
+        val text = Component.literal("${bracketBuilder(DARK_PURPLE + Kura.MOD_NAME)} $message")
+        addKuraMessage(text, id)
+    }
+
+    private fun addKuraMessage(text: Component, id: Int) {
+        val mc = Minecraft.getInstance() ?: return
+        if (mc.isSameThread) {
+            (mc.gui?.hud?.chat as? IChatHud)?.kuraAddMessage(text, id)
+        } else {
+            mc.execute {
+                (mc.gui?.hud?.chat as? IChatHud)?.kuraAddMessage(text, id)
+            }
+        }
     }
 }

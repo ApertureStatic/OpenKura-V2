@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "kura",
-  "version": "2.0.5",
+  "version": "2.0.6",
   "name": "Kura",
   "description": "A Client Developed For 2B2T",
   "authors": [
@@ -15,7 +15,9 @@
   ],
   "accessWidener": "kura.accesswidener",
   "depends": {
-    "fabricloader": ">=0.16.0",
-    "minecraft": "~1.21.1"
+    "fabricloader": ">=0.20.0",
+    "fabric-api": "*",
+    "minecraft": "~26.3",
+    "java": ">=25"
   }
 }

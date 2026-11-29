@@ -17,6 +17,7 @@ object CommandManager {
         addCommand(PrefixCommand)
         addCommand(ResetUiCommand)
         addCommand(ConfigCommand)
+        addCommand(SaveInventoryCommand)
     }
 
     fun addCommand(command: Command) {
@@ -32,9 +33,18 @@ object CommandManager {
     }
 
     fun invoke(input: String): String? {
-        return runCatching {
-            commands.forEach { it.invoke(input.removePrefix(commandPrefix)) }
+        val clean = input.removePrefix(commandPrefix).trim()
+        if (clean.isEmpty()) return "Please enter a command."
+        var matched = false
+        val err = runCatching {
+            commands.forEach {
+                if (it.invoke(clean)) {
+                    matched = true
+                }
+            }
         }.exceptionOrNull()?.message
+        if (err != null) return err
+        return if (matched) null else "Unknown command: $clean. Use ${commandPrefix}help for commands."
     }
 
     fun getHelpMessage(): String {

@@ -7,7 +7,7 @@ value class ColorRGB(val rgba: Int) {
 
     constructor(r: Int, g: Int, b: Int) : this(r, g, b, 255)
 
-    constructor(color: Color) : this(color.red, color.green, color.blue, 255)
+    constructor(color: Color) : this(color.red, color.green, color.blue, color.alpha)
 
     constructor(
         r: Int,

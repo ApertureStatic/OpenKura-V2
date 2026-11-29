@@ -1,27 +1,25 @@
 package dev.dyzjct.kura.util.screen
 
-import dev.dyzjct.kura.gui.clickgui.ClickGuiScreen
-import dev.dyzjct.kura.gui.clickgui.HudEditorScreen
-import net.minecraft.client.MinecraftClient
-import net.minecraft.client.gui.screen.ChatScreen
-import net.minecraft.client.gui.screen.Screen
-import net.minecraft.client.gui.screen.ingame.*
-import net.minecraft.item.ItemGroups
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.gui.screens.ChatScreen
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.gui.screens.inventory.*
+import net.minecraft.world.item.CreativeModeTabs
 
 object ScreenUtils {
-    val Screen?.isKuraUIScreen: Boolean
-        get() = this is ClickGuiScreen || this is HudEditorScreen
-
     fun Screen.notWhiteListScreen(): Boolean {
-        return this is CreativeInventoryScreen && CreativeInventoryScreen.selectedTab === ItemGroups.getSearchGroup()
+        return this is CreativeModeInventoryScreen && CreativeModeInventoryScreen.selectedTab === CreativeModeTabs.searchTab()
                 || this is ChatScreen
                 || this is SignEditScreen
                 || this is AnvilScreen
-                || this is AbstractCommandBlockScreen
-                || this is StructureBlockScreen
+                || this is AbstractCommandBlockEditScreen
+                || this is StructureBlockEditScreen
     }
 
     fun Screen?.safeReturn(): Boolean {
-        return this != null && this.notWhiteListScreen() || MinecraftClient.getInstance().world == null || MinecraftClient.getInstance().player == null || this.isKuraUIScreen
+        val mc = Minecraft.getInstance()
+        return !mc.isWindowActive || mc.level == null || mc.player == null ||
+            (this != null && (this !is AbstractContainerScreen<*> || focused is EditBox || notWhiteListScreen()))
     }
 }

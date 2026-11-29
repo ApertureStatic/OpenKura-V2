@@ -1,6 +1,6 @@
 package dev.dyzjct.kura.util.player
 
-import net.minecraft.util.math.Vec3d
+import net.minecraft.world.phys.Vec3
 
 data class Rotation(
     var yaw: Float,
@@ -29,4 +29,4 @@ data class Rotation(
     }
 }
 
-data class VecRotation(val rotation: Rotation, val vec: Vec3d)
+data class VecRotation(val rotation: Rotation, val vec: Vec3)

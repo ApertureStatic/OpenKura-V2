@@ -6,7 +6,7 @@ import dev.dyzjct.kura.module.modules.render.BreakESP.calcBreakTime
 import dev.dyzjct.kura.util.extension.synchronized
 import dev.dyzjct.kura.event.events.block.BlockBreakEvent
 import dev.dyzjct.kura.event.eventbus.safeEventListener
-import net.minecraft.util.math.BlockPos
+import net.minecraft.core.BlockPos
 import java.util.concurrent.ConcurrentHashMap
 
 object AntiMinePlace : Module(

@@ -5,31 +5,30 @@ import dev.dyzjct.kura.event.eventbus.safeConcurrentListener
 import dev.dyzjct.kura.event.events.TickEvent
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.system.render.graphic.Render2DEngine
+import dev.dyzjct.kura.module.modules.client.UiSetting
 import dev.dyzjct.kura.system.render.graphic.Render3DEngine
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.network.packet.s2c.play.PlayerListS2CPacket
-import net.minecraft.network.packet.s2c.play.PlayerRemoveS2CPacket
-import net.minecraft.util.math.Vec3d
+import net.minecraft.world.entity.player.Player
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket
+import net.minecraft.world.phys.Vec3
 import org.joml.Vector4d
 import java.awt.Color
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
 object LogESP : Module(name = "LogESP", category = Category.RENDER) {
-    private val playerCache = ConcurrentHashMap<UUID, PlayerEntity>()
-    private val logoutCache = ConcurrentHashMap<UUID, PlayerEntity>()
+    private val playerCache = ConcurrentHashMap<UUID, Player>()
+    private val logoutCache = ConcurrentHashMap<UUID, Player>()
     var color by csetting("Color", Color(-0x77ff0100))
 
     init {
         onPacketReceive { event ->
-            if (event.packet is PlayerListS2CPacket) {
-                if (event.packet.actions.equals(PlayerListS2CPacket.Action.ADD_PLAYER)) {
-                    for (ple in event.packet.playerAdditionEntries) {
+            if (event.packet is ClientboundPlayerInfoUpdatePacket) {
+                if (ClientboundPlayerInfoUpdatePacket.Action.ADD_PLAYER in event.packet.actions()) {
+                    for (ple in event.packet.newEntries()) {
                         for (uuid in logoutCache.keys) {
-                            if (ple.profile() == null) continue
-                            if (uuid != ple.profile()!!.id) continue
+                            if (uuid != ple.profileId()) continue
                             logoutCache[uuid]?.let {
                                 ChatUtil.sendMessage("${it.name.string} logged${ChatUtil.GREEN} back${ChatUtil.RESET} at at X: ${it.x.toInt()} Y: ${it.y.toInt()} Z: ${it.z.toInt()}")
                             }
@@ -40,7 +39,7 @@ object LogESP : Module(name = "LogESP", category = Category.RENDER) {
                 playerCache.clear()
             }
 
-            if (event.packet is PlayerRemoveS2CPacket) {
+            if (event.packet is ClientboundPlayerInfoRemovePacket) {
                 for (uuid2 in event.packet.profileIds) {
                     for (uuid in playerCache.keys) {
                         if (uuid != uuid2) continue
@@ -55,7 +54,7 @@ object LogESP : Module(name = "LogESP", category = Category.RENDER) {
         }
 
         safeConcurrentListener<TickEvent.Pre> {
-            for (target in world.players) {
+            for (target in world.players()) {
                 if (target == player) continue
                 playerCache[target.gameProfile.id] = target
             }
@@ -76,9 +75,9 @@ object LogESP : Module(name = "LogESP", category = Category.RENDER) {
         onRender2D { event ->
             for (uuid in logoutCache.keys) {
                 logoutCache[uuid]?.let { data ->
-                    var vector = Vec3d(data.x, data.y + 2, data.z)
+                    var vector = Vec3(data.x, data.y + 2, data.z)
                     var position0: Vector4d? = null
-                    vector = Render3DEngine.worldSpaceToScreenSpace(Vec3d(vector.x, vector.y, vector.z))
+                    vector = Render3DEngine.worldSpaceToScreenSpace(Vec3(vector.x, vector.y, vector.z))
                     if (vector.z > 0 && vector.z < 1) {
                         position0 = Vector4d(vector.x, vector.y, vector.z, 0.0)
                         position0.x = vector.x.coerceAtMost(position0.x)
@@ -90,23 +89,29 @@ object LogESP : Module(name = "LogESP", category = Category.RENDER) {
                         data.health + data.absorptionAmount
                     ) + " X: " + data.x.toInt() + " " + " Z: " + data.z.toInt()
                     position0?.let { position ->
+                        val font = FontRenderers.ui
+                        val theme = UiSetting.getThemeSetting()
                         val diff = (position.z - position.x).toFloat() / 2
-                        val textWidth: Float = FontRenderers.cn.getStringWidth(string) * 1
-                        val tagX = ((position.x + diff - textWidth / 2) * 1).toFloat()
-                        Render2DEngine.drawRect(
-                            event.drawContext.matrices,
-                            tagX - 2,
-                            (position.y - 13f).toFloat(),
-                            textWidth + 4,
-                            11f,
-                            Color(-0x66ffffff, true)
+                        val textWidth: Float = font.getStringWidth(string)
+                        val tagX = (position.x + diff - textWidth / 2).toFloat()
+                        val tagY = position.y.toFloat() - 14f
+                        UiSetting.drawStyledBox(
+                            event.drawContext.pose(),
+                            tagX - 3f,
+                            tagY,
+                            textWidth + 6f,
+                            font.fontHeight + 4f,
+                            bgColor = UiSetting.getHudBgColor(),
+                            borderColor = UiSetting.getAccentColor(0),
+                            radius = UiSetting.effectiveRadius(2.5f),
+                            shadow = false
                         )
-                        FontRenderers.cn.drawString(
-                            event.drawContext.matrices,
+                        font.drawString(
+                            event.drawContext.pose(),
                             string,
                             tagX,
-                            position.y.toFloat() - 10,
-                            -1
+                            tagY + 2f,
+                            theme.text.rgb
                         )
                     }
                 }

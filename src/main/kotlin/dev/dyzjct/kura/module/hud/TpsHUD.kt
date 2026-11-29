@@ -2,17 +2,18 @@ package dev.dyzjct.kura.module.hud
 
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.HUDModule
-import dev.dyzjct.kura.module.modules.client.Colors
 import dev.dyzjct.kura.util.math.TpsCalculator
-import dev.dyzjct.kura.system.render.newfont.FontRenderers
-import dev.dyzjct.kura.util.chat.ChatUtil
-import net.minecraft.client.gui.DrawContext
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import java.util.Locale
 
-object TpsHUD : HUDModule(name = "TpsHUD", langName = "TPS显示", x = 160f, y = 160f, category = Category.HUD) {
-    override fun onRender(context: DrawContext) {
-        val fontColor = Colors.hudColor.value.rgb
-        val finalString = "TPS " + ChatUtil.SECTIONSIGN + "f" + String.format("%.2f", TpsCalculator.tickRate)
-        FontRenderers.lexend.drawString(context.matrices, finalString, x + 2.0, y + 3.0, fontColor)
-        width = FontRenderers.lexend.getStringWidth(finalString) + 4
+object TpsHUD : HUDModule(name = "TpsHUD", langName = "TPS显示", x = 12f, y = 88f, category = Category.HUD) {
+    override fun onRender(context: GuiGraphicsExtractor) {
+        val tps = TpsCalculator.tickRate
+        val tone = when {
+            tps < 15.0f -> InfoTone.ERROR
+            tps < 18.5f -> InfoTone.WARNING
+            else -> InfoTone.SUCCESS
+        }
+        renderInfoHud(context, "TPS", String.format(Locale.ROOT, "%.2f", tps), tone)
     }
 }

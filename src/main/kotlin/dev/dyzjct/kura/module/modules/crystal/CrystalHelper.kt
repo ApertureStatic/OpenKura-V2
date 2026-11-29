@@ -3,33 +3,34 @@ package dev.dyzjct.kura.module.modules.crystal
 import dev.dyzjct.kura.event.eventbus.AlwaysListening
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.util.world.BlockUtil.canSee
+import dev.dyzjct.kura.util.combat.CalcContext
 import dev.dyzjct.kura.util.combat.CrystalUtils
 import dev.dyzjct.kura.util.math.distanceSqTo
 import dev.dyzjct.kura.util.math.toBlockPos
 import dev.dyzjct.kura.util.world.noCollision
-import dev.dyzjct.kura.manager.CombatManager
 import dev.dyzjct.kura.manager.EntityManager
 import dev.dyzjct.kura.util.extension.fastFloor
 import dev.dyzjct.kura.util.extension.sq
-import net.minecraft.block.Block
-import net.minecraft.block.BlockState
-import net.minecraft.block.Blocks
-import net.minecraft.client.MinecraftClient
-import net.minecraft.entity.Entity
-import net.minecraft.entity.LivingEntity
-import net.minecraft.entity.decoration.EndCrystalEntity
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Box
-import net.minecraft.util.math.Vec3d
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.client.Minecraft
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.player.Player
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sqrt
 
 object CrystalHelper : AlwaysListening {
-    val mc = MinecraftClient.getInstance()
-    val EndCrystalEntity.blockPos: BlockPos
-        get() = BlockPos(this.pos.x.fastFloor(), this.pos.y.fastFloor() - 1, this.pos.z.fastFloor())
+    val mc = Minecraft.getInstance()
+    val EndCrystal.blockPos: BlockPos
+        get() = BlockPos(this.position().x.fastFloor(), this.position().y.fastFloor() - 1, this.position().z.fastFloor())
 
     val LivingEntity.scaledHealth: Float
         get() = this.health + this.absorptionAmount * (this.health / this.maxHealth)
@@ -42,8 +43,8 @@ object CrystalHelper : AlwaysListening {
         get() = this.health + this.absorptionAmount
 
     fun calcCollidingCrystalDamageOld(
-        crystals: List<Pair<EndCrystalEntity, CrystalDamage>>,
-        placeBox: Box
+        crystals: List<Pair<EndCrystal, CrystalDamage>>,
+        placeBox: AABB
     ): Float {
         var max = 0.0f
 
@@ -57,37 +58,28 @@ object CrystalHelper : AlwaysListening {
         return max
     }
 
-    fun SafeClientEvent.calcCollidingCrystalDamage(
-        placeBox: Box
-    ): Float {
-        var max = 0.0f
-        if (!world.entities.none()) {
-            for (c in world.entities) {
-                if (c == null) continue
-                if (c !is EndCrystalEntity) continue
-                if (player.distanceSqTo(c.pos) > 6.sq) continue
-                val mutableBlockPos = BlockPos.Mutable()
-                if (!placeBox.intersects(c.boundingBox)) continue
-                val context = CombatManager.contextSelf ?: return 0f
-                val crystalX = c.x
-                val crystalY = c.y
-                val crystalZ = c.z
-                val selfDamage = max(
-                    context.calcDamage(crystalX, crystalY, crystalZ, false, mutableBlockPos),
-                    context.calcDamage(crystalX, crystalY, crystalZ, true, mutableBlockPos)
-                ).toDouble()
+    // The render iterable is backed by Minecraft's live entity map, not a snapshot.
+    internal fun SafeClientEvent.crystalCheckEntities(): Iterable<Entity> =
+        if (mc.isSameThread) world.entitiesForRendering() else EntityManager.entity
 
-                if (selfDamage > max) {
-                    max = selfDamage.toFloat()
-                }
-            }
+    internal fun SafeClientEvent.calcCollidingCrystalDamage(
+        placeBox: AABB, context: CalcContext, mutablePos: BlockPos.MutableBlockPos
+    ): Float {
+        var maxDamage = 0f
+        for (crystal in crystalCheckEntities()) {
+            if (crystal !is EndCrystal || crystal.level() !== world || crystal.isRemoved || !crystal.isAlive) continue
+            if (!placeBox.intersects(crystal.boundingBox)) continue
+            val pos = crystal.position()
+            if (player.distanceSqTo(pos) > 6.sq) continue
+            val damage = max(context.calcDamage(pos, false, mutablePos), context.calcDamage(pos, true, mutablePos))
+            if (damage > maxDamage) maxDamage = damage
         }
-        return max
+        return maxDamage
     }
 
     @JvmStatic
     fun SafeClientEvent.checkBreakRange(
-        entity: EndCrystalEntity,
+        entity: EndCrystal,
         breakRange: Float,
         wallCheck: Boolean = false,
         wallRange: Double = 6.0
@@ -119,17 +111,17 @@ object CrystalHelper : AlwaysListening {
     }
 
     @JvmStatic
-    fun SafeClientEvent.isPlaceable(pos: BlockPos, newPlacement: Boolean, mutableBlockPos: BlockPos.Mutable): Boolean {
+    fun SafeClientEvent.isPlaceable(pos: BlockPos, newPlacement: Boolean, mutableBlockPos: BlockPos.MutableBlockPos): Boolean {
         if (!canPlaceCrystalOn(pos)) {
             return false
         }
         val posUp = mutableBlockPos.setAndAdd(pos, 0, 1, 0)
         return if (newPlacement) {
-            world.isAir(posUp)
+            world.isEmptyBlock(posUp)
         } else {
             isValidMaterial(world.getBlockState(posUp)) && isValidMaterial(
                 world.getBlockState(
-                    posUp.add(
+                    posUp.offset(
                         0,
                         1,
                         0
@@ -140,18 +132,18 @@ object CrystalHelper : AlwaysListening {
     }
 
     @JvmStatic
-    fun BlockPos.Mutable.setAndAdd(set: BlockPos, add: BlockPos): BlockPos.Mutable {
+    fun BlockPos.MutableBlockPos.setAndAdd(set: BlockPos, add: BlockPos): BlockPos.MutableBlockPos {
         return this.set(set.x + add.x, set.y + add.y, set.z + add.z)
     }
 
     @JvmStatic
-    fun BlockPos.Mutable.setAndAdd(set: BlockPos, x: Int, y: Int, z: Int): BlockPos.Mutable {
+    fun BlockPos.MutableBlockPos.setAndAdd(set: BlockPos, x: Int, y: Int, z: Int): BlockPos.MutableBlockPos {
         return this.set(set.x + x, set.y + y, set.z + z)
     }
 
     @JvmStatic
     private val mutableBlockPos = ThreadLocal.withInitial {
-        BlockPos.Mutable()
+        BlockPos.MutableBlockPos()
     }
 
     @JvmStatic
@@ -173,12 +165,12 @@ object CrystalHelper : AlwaysListening {
     fun SafeClientEvent.hasValidSpaceForCrystal(pos: BlockPos): Boolean {
         val mutableBlockPos = mutableBlockPos.get()
         return isValidMaterial(world.getBlockState(mutableBlockPos.setAndAdd(pos, 0, 1, 0)))
-                && isValidMaterial(world.getBlockState(mutableBlockPos.add(0, 1, 0)))
+                && isValidMaterial(world.getBlockState(mutableBlockPos.offset(0, 1, 0)))
     }
 
     @JvmStatic
     fun SafeClientEvent.isValidMaterial(blockState: BlockState): Boolean {
-        return !blockState.isLiquid && blockState.isReplaceable
+        return !blockState.liquid() && blockState.canBeReplaced()
     }
 
     @JvmStatic
@@ -199,7 +191,7 @@ object CrystalHelper : AlwaysListening {
         return getVecDistance(pos, entity.x, entity.y, entity.z)
     }
 
-    inline val Entity.realSpeed get() = hypot(x - prevX, z - prevZ)
+    inline val Entity.realSpeed get() = hypot(x - xo, z - zo)
 
     @JvmStatic
     fun SafeClientEvent.shouldForcePlace(entity: LivingEntity, forcePlaceHealth: Float): Boolean {
@@ -232,7 +224,7 @@ object CrystalHelper : AlwaysListening {
         return angle
     }
 
-    fun placeBoxIntersectsCrystalBox(placePos: BlockPos, crystal: EndCrystalEntity): Boolean {
+    fun placeBoxIntersectsCrystalBox(placePos: BlockPos, crystal: EndCrystal): Boolean {
         return placeBoxIntersectsCrystalBox(placePos, crystal.x, crystal.y, crystal.z)
     }
 
@@ -260,7 +252,7 @@ object CrystalHelper : AlwaysListening {
     }
 
     @JvmStatic
-    fun placeBoxIntersectsCrystalBox(placePos: Vec3d, crystalPos: BlockPos): Boolean {
+    fun placeBoxIntersectsCrystalBox(placePos: Vec3, crystalPos: BlockPos): Boolean {
         return crystalPos.y - placePos.y in 0.0..2.0
                 && abs(crystalPos.x - placePos.x) < 2.0
                 && abs(crystalPos.z - placePos.z) < 2.0
@@ -293,39 +285,39 @@ object CrystalHelper : AlwaysListening {
     }
 
     @JvmStatic
-    fun SafeClientEvent.getCrystalPlacingBB(pos: BlockPos): Box {
+    fun SafeClientEvent.getCrystalPlacingBB(pos: BlockPos): AABB {
         return getCrystalPlacingBB(pos.x, pos.y, pos.z)
     }
 
     @JvmStatic
-    fun getCrystalPlacingBB(x: Int, y: Int, z: Int): Box {
-        return Box(
+    fun getCrystalPlacingBB(x: Int, y: Int, z: Int): AABB {
+        return AABB(
             x + 0.001, y + 1.0, z + 0.001,
             x + 0.999, y + 3.0, z + 0.999
         )
     }
 
     @JvmStatic
-    fun SafeClientEvent.getCrystalPlacingBB(pos: Vec3d): Box {
+    fun SafeClientEvent.getCrystalPlacingBB(pos: Vec3): AABB {
         return getCrystalPlacingBB(pos.x, pos.y, pos.z)
     }
 
     @JvmStatic
-    fun SafeClientEvent.getCrystalPlacingBB(x: Double, y: Double, z: Double): Box {
-        return Box(
+    fun SafeClientEvent.getCrystalPlacingBB(x: Double, y: Double, z: Double): AABB {
+        return AABB(
             x - 0.499, y, z - 0.499,
             x + 0.499, y + 2.0, z + 0.499
         )
     }
 
     @JvmStatic
-    fun getCrystalBB(pos: BlockPos): Box {
+    fun getCrystalBB(pos: BlockPos): AABB {
         return getCrystalBB(pos.x, pos.y, pos.z)
     }
 
     @JvmStatic
-    fun getCrystalBB(x: Int, y: Int, z: Int): Box {
-        return Box(
+    fun getCrystalBB(x: Int, y: Int, z: Int): AABB {
+        return AABB(
             x - 0.5, y + 1.0, z - 0.5,
             x + 1.5, y + 3.0, z + 1.5
         )
@@ -333,16 +325,17 @@ object CrystalHelper : AlwaysListening {
 
     fun checkPlaceCollision(placeInfo: BlockPos): Boolean {
         return EntityManager.entity.asSequence()
-            .filterIsInstance<EndCrystalEntity>()
+            .filterIsInstance<EndCrystal>()
             .filter { it.isAlive }
             .filter { CrystalUtils.crystalPlaceBoxIntersectsCrystalBox(placeInfo, it) }
             .none()
     }
 
-    fun SafeClientEvent.getPredictedTarget(target: Entity, ticks: Int, ignoreBox: Boolean = false): Vec3d {
-        val motionX = (target.x - target.lastRenderX).coerceIn(-0.6, 0.6)
-        val motionY = (target.y - target.lastRenderY).coerceIn(-0.5, 0.5)
-        val motionZ = (target.z - target.lastRenderZ).coerceIn(-0.6, 0.6)
+    fun SafeClientEvent.getPredictedTarget(target: Entity, ticks: Int, ignoreBox: Boolean = false): Vec3 {
+        if (ticks <= 0) return Vec3.ZERO
+        val motionX = (target.x - target.xOld).coerceIn(-0.6, 0.6)
+        val motionY = (target.y - target.yOld).coerceIn(-0.5, 0.5)
+        val motionZ = (target.z - target.zOld).coerceIn(-0.6, 0.6)
         val entityBox = target.boundingBox
         var targetBox = entityBox
         for (tick in 0..ticks) {
@@ -352,48 +345,25 @@ object CrystalHelper : AlwaysListening {
                     ?: canMove(targetBox, 0.0, motionY, 0.0)
                     ?: break
             } else {
-                targetBox.offset(motionX, motionY, motionZ)
+                targetBox.move(motionX, motionY, motionZ)
             }
         }
         val offsetX = targetBox.minX - entityBox.minX
         val offsetY = targetBox.minY - entityBox.minY
         val offsetZ = targetBox.minZ - entityBox.minZ
-        return if (ticks > 0) {
-            Vec3d(offsetX, offsetY, offsetZ)
-        } else {
-            target.pos
-            //Vec3d(motionX, motionY, motionZ)
-        }
+        return Vec3(offsetX, offsetY, offsetZ)
     }
 
-    fun SafeClientEvent.getPredictedPos(target: Entity, ticks: Int, ignoreBox: Boolean = false): Vec3d {
-        val motionX = (target.x - target.lastRenderX).coerceIn(-0.6, 0.6)
-        val motionY = (target.y - target.lastRenderY).coerceIn(-0.5, 0.5)
-        val motionZ = (target.z - target.lastRenderZ).coerceIn(-0.6, 0.6)
-        val entityBox = target.boundingBox
-        var targetBox = entityBox
-        for (tick in 0..ticks) {
-            targetBox = if (!ignoreBox) {
-                canMove(targetBox, motionX, motionY, motionZ)
-                    ?: canMove(targetBox, motionX, 0.0, motionZ)
-                    ?: canMove(targetBox, 0.0, motionY, 0.0)
-                    ?: break
-            } else {
-                targetBox.offset(motionX, motionY, motionZ)
-            }
-        }
-        val offsetX = targetBox.minX - entityBox.minX
-        val offsetY = targetBox.minY - entityBox.minY
-        val offsetZ = targetBox.minZ - entityBox.minZ
-        val motion = Vec3d(offsetX, offsetY, offsetZ)
-        val pos = target.pos
-        return (ticks > 0).let { pos.add(motion) } ?: pos
+    fun SafeClientEvent.getPredictedPos(target: Entity, ticks: Int, ignoreBox: Boolean = false): Vec3 {
+        if (ticks <= 0) return target.position()
+        val motion = getPredictedTarget(target, ticks, ignoreBox)
+        return target.position().add(motion)
     }
 
-    fun SafeClientEvent.canMove(box: Box, x: Double, y: Double, z: Double): Box? {
+    fun SafeClientEvent.canMove(box: AABB, x: Double, y: Double, z: Double): AABB? {
         synchronized(this) {
             runCatching {
-                return box.offset(x, y, z).takeIf { world.noCollision(it.center.toBlockPos()) }
+                return box.move(x, y, z).takeIf { world.noCollision(it.center.toBlockPos()) }
             }
             return null
         }

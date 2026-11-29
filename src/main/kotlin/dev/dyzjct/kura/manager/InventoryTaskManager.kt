@@ -15,8 +15,8 @@ import dev.dyzjct.kura.util.time.TickTimer
 import dev.dyzjct.kura.util.time.TimerUtils
 import dev.dyzjct.kura.util.inventory.InvUtils.removeHoldingItem
 import dev.dyzjct.kura.util.math.TpsCalculator
-import net.minecraft.network.packet.s2c.play.ScreenHandlerPropertyUpdateS2CPacket
-import net.minecraft.screen.ScreenHandlerContext
+import net.minecraft.network.protocol.game.ClientboundContainerSetDataPacket
+import net.minecraft.world.inventory.ContainerLevelAccess
 import java.util.*
 
 object InventoryTaskManager : AlwaysListening {
@@ -27,9 +27,9 @@ object InventoryTaskManager : AlwaysListening {
 
     fun onInit() {
         listener<PacketEvents.Receive> {
-            if (it.packet !is ScreenHandlerPropertyUpdateS2CPacket) return@listener
+            if (it.packet !is ClientboundContainerSetDataPacket) return@listener
             synchronized(InventoryTaskManager) {
-                confirmMap.remove(it.packet.syncId)?.confirm()
+                confirmMap.remove(it.packet.containerId)?.confirm()
             }
         }
 
@@ -85,7 +85,7 @@ object InventoryTaskManager : AlwaysListening {
     }
 
     private fun SafeClientEvent.runTask(task: InventoryTask) {
-        if (mc.currentScreen is ScreenHandlerContext && !task.runInGui && !player.inventory.isEmpty) {
+        if (mc.gui.screen() is ContainerLevelAccess && !task.runInGui && !player.inventory.isEmpty) {
             timer.reset(500L)
             return
         }

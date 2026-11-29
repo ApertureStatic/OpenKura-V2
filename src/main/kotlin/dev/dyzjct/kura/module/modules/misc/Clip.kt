@@ -6,11 +6,11 @@ import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.movement.HoleSnap
 import dev.dyzjct.kura.module.modules.movement.Speed
 import dev.dyzjct.kura.module.modules.movement.Step
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket
-import net.minecraft.util.math.Box
-import net.minecraft.util.math.MathHelper
-import net.minecraft.util.shape.VoxelShape
+import net.minecraft.world.entity.player.Player
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket
+import net.minecraft.world.phys.AABB
+import net.minecraft.util.Mth
+import net.minecraft.world.phys.shapes.VoxelShape
 import kotlin.math.floor
 
 //Thanks For asphyxia1337(Alpha432)
@@ -45,27 +45,27 @@ object Clip : Module(
                     )
                 )
                 packets = 0
-            } else if (player.age % timeout.value == 0) {
+            } else if (player.tickCount % timeout.value == 0) {
                 player.setPosition(
-                    player.x + MathHelper.clamp(
+                    player.x + Mth.clamp(
                         roundToClosest(
                             player.x, floor(player.x) + 0.241, floor(
                                 player.x
                             ) + 0.759
                         ) - player.x, -0.03, 0.03
-                    ), player.y, player.z + MathHelper.clamp(
+                    ), player.y, player.z + Mth.clamp(
                         roundToClosest(
                             player.z, floor(player.z) + 0.241, floor(player.z) + 0.759
                         ) - player.z, -0.03, 0.03
                     )
                 )
-                connection.sendPacket(
-                    PlayerMoveC2SPacket.PositionAndOnGround(
+                connection.send(
+                    ServerboundMovePlayerPacket.Pos(
                         player.x, player.y, player.z, true
                     )
                 )
-                connection.sendPacket(
-                    PlayerMoveC2SPacket.PositionAndOnGround(
+                connection.send(
+                    ServerboundMovePlayerPacket.Pos(
                         roundToClosest(
                             player.x, floor(player.x) + 0.23, floor(
                                 player.x
@@ -92,9 +92,9 @@ object Clip : Module(
         }
     }
 
-    fun SafeClientEvent.hasFewerCollisions(player: PlayerEntity, collisionValue: Int): Boolean {
+    fun SafeClientEvent.hasFewerCollisions(player: Player, collisionValue: Int): Boolean {
         // 扩展玩家的碰撞盒子
-        val expandedBox: Box = player.boundingBox.expand(0.01, 0.0, 0.01)
+        val expandedBox: AABB = player.boundingBox.inflate(0.01, 0.0, 0.01)
 
         // 获取与扩展后的碰撞盒子相交的所有碰撞盒子
         val collisionBoxes: List<VoxelShape> = world.getBlockCollisions(player, expandedBox).toList()

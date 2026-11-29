@@ -1,43 +1,43 @@
 package dev.dyzjct.kura.util.interfaces
 
-import net.minecraft.client.MinecraftClient
-import net.minecraft.client.network.ClientPlayNetworkHandler
-import net.minecraft.client.network.ClientPlayerEntity
-import net.minecraft.client.network.ClientPlayerInteractionManager
-import net.minecraft.client.world.ClientWorld
+import net.minecraft.client.Minecraft
+import net.minecraft.client.multiplayer.ClientPacketListener
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.client.multiplayer.MultiPlayerGameMode
+import net.minecraft.client.multiplayer.ClientLevel
 
-val MinecraftClient.tickDelta: Float
-    get() = this.renderTickCounter?.getTickDelta(true) ?: 1.0f
+val Minecraft.tickDelta: Float
+    get() = this.deltaTracker?.getGameTimeDeltaPartialTick(true) ?: 1.0f
 
 interface MinecraftWrapper {
-    val mc: MinecraftClient get() = MinecraftClient.getInstance()
-    val minecraft: MinecraftClient get() = mc
-    val player: ClientPlayerEntity? get() = mc.player
-    val world: ClientWorld? get() = mc.world
-    val playerController: ClientPlayerInteractionManager? get() = mc.interactionManager
-    val connection: ClientPlayNetworkHandler? get() = mc.networkHandler
+    val mc: Minecraft get() = Minecraft.getInstance()
+    val minecraft: Minecraft get() = mc
+    val player: LocalPlayer? get() = mc.player
+    val world: ClientLevel? get() = mc.level
+    val playerController: MultiPlayerGameMode? get() = mc.gameMode
+    val connection: ClientPacketListener? get() = mc.connection
 
     companion object : MinecraftWrapper
 }
 
 object Wrapper {
     @JvmStatic
-    val mc: MinecraftClient get() = MinecraftClient.getInstance()
+    val mc: Minecraft get() = Minecraft.getInstance()
 
     @JvmStatic
-    val minecraft: MinecraftClient get() = mc
+    val minecraft: Minecraft get() = mc
 
     @JvmStatic
-    val player: ClientPlayerEntity? get() = mc.player
+    val player: LocalPlayer? get() = mc.player
 
     @JvmStatic
-    val world: ClientWorld? get() = mc.world
+    val world: ClientLevel? get() = mc.level
 
     @JvmStatic
-    val playerController: ClientPlayerInteractionManager? get() = mc.interactionManager
+    val playerController: MultiPlayerGameMode? get() = mc.gameMode
 
     @JvmStatic
-    val connection: ClientPlayNetworkHandler? get() = mc.networkHandler
+    val connection: ClientPacketListener? get() = mc.connection
 }
 
 typealias Helper = MinecraftWrapper

@@ -5,15 +5,18 @@ import dev.dyzjct.kura.KuraIdentifier
 import dev.dyzjct.kura.module.modules.client.MainMenu
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
-import net.minecraft.client.MinecraftClient
-import net.minecraft.client.gui.DrawContext
-import net.minecraft.client.gui.screen.Screen
-import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen
-import net.minecraft.client.gui.screen.option.OptionsScreen
-import net.minecraft.client.gui.screen.world.SelectWorldScreen
-import net.minecraft.text.Text
-import net.minecraft.util.Util
-import net.minecraft.util.math.MathHelper
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.input.MouseButtonEvent
+import net.minecraft.client.renderer.RenderPipelines
+import com.mojang.blaze3d.platform.InputConstants
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
+import net.minecraft.client.gui.screens.options.OptionsScreen
+import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen
+import net.minecraft.network.chat.Component
+import com.mojang.blaze3d.Blaze3D
+import net.minecraft.util.Mth
 import java.awt.Color
 import java.net.URI
 import java.text.SimpleDateFormat
@@ -22,8 +25,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-class MainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
-    private val mc = MinecraftClient.getInstance()
+class MainMenuScreen : Screen(Component.literal(Kura.MOD_NAME + "-menu")) {
+    private val mc = Minecraft.getInstance()
 
     private val buttonWidth = 80
     private val buttonHeight = 16
@@ -67,7 +70,7 @@ class MainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
         )
     }
 
-    override fun shouldPause(): Boolean {
+    override fun isPauseScreen(): Boolean {
         return false
     }
 
@@ -75,23 +78,22 @@ class MainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
         return false
     }
 
-    override fun render(context: DrawContext, mouseX: Int, mouseY: Int, delta: Float) {
+    override fun extractRenderState(context: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
         if (isFirstRender) {
             openTime = System.currentTimeMillis()
             isFirstRender = false
         }
 
-        val matrices = context.matrices
+        val matrices = context.pose()
         val animProgress = animationProgress
+        val imageTint = ((255 * min(0.3f, animProgress)).toInt() shl 24) or 0xFFFFFF
 
         titleAlpha = min(1.0, (animProgress * 2.0f).toDouble()).toFloat()
         val textAlpha = min(1.0, (animProgress * 1.5f).toDouble()).toFloat()
         // 背景
-        context.matrices.push()
-        context.setShaderColor(1.0F, 1.0F, 1.0F, min(0.3f, animProgress))
-        context.drawTexture(MainMenu.getBackground(), 0, 0, 0f, 0f, width, height, width, height)
-        context.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F)
-        context.matrices.pop()
+        context.pose().pushMatrix()
+        context.blit(RenderPipelines.GUI_TEXTURED, MainMenu.getBackground(), 0, 0, 0f, 0f, width, height, width, height, imageTint)
+        context.pose().popMatrix()
 
         for (i in 0..<width) {
             val color: Color = getRainbow(2L, 0.7f, 1.0f, 255, i * 5L)
@@ -100,10 +102,9 @@ class MainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
 
         val titleColor: Color = getRainbow(2L, 0.5f, 1.0f, (255 * titleAlpha).toInt(), width / 2 * 5L)
 
-        context.matrices.push()
+        context.pose().pushMatrix()
         fun draw() {
-            context.setShaderColor(1.0F, 1.0F, 1.0F, min(0.3f, animProgress))
-            context.drawTexture(
+            context.blit(RenderPipelines.GUI_TEXTURED,
                 KuraIdentifier("textures/button.png"),
                 (width / 2) - 140,
                 (height / 2) - 75,
@@ -112,26 +113,23 @@ class MainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
                 280,
                 140,
                 280,
-                140
+                140, imageTint
             )
-            context.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F)
         }
         draw()
-        context.matrices.pop()
+        context.pose().popMatrix()
 
-        context.matrices.push()
-        context.setShaderColor(1.0F, 1.0F, 1.0F, min(0.3f, animProgress))
-        context.drawTexture(
+        context.pose().pushMatrix()
+        context.blit(RenderPipelines.GUI_TEXTURED,
             KuraIdentifier("logo/logo.png"),
             width / 2 - 52 - 2, height / 2 - 51,
             0f, 0f,
             50, 50,
-            50, 50
+            50, 50, imageTint
         )
-        context.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F)
-        context.matrices.pop()
+        context.pose().popMatrix()
         FontRenderers.jbMono.drawString(
-            context.matrices,
+            context.pose(),
             "ura",
             width / 2f - FontRenderers.jbMono.getStringWidth("Kura") / 2 + 28 - 2,
             height / 2f - FontRenderers.jbMono.getFontHeight("Kura") + 5,
@@ -147,7 +145,7 @@ class MainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
         val versionColor = Color(Color.GRAY.red, Color.GRAY.green, Color.GRAY.blue, (255 * textAlpha).toInt())
         drawText(
             context,
-            Kura.MOD_NAME + " " + Kura.VERSION + "-mc" + net.minecraft.SharedConstants.getGameVersion().name + ".",
+            Kura.MOD_NAME + " " + Kura.VERSION + "-mc" + net.minecraft.SharedConstants.getCurrentVersion().name() + ".",
             2f,
             height - FontRenderers.default.getFontHeight("Kura") - 1,
             1f,
@@ -169,7 +167,7 @@ class MainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
             return min(1.0, (elapsed / ANIMATION_DURATION).toDouble()).toFloat()
         }
 
-    private fun drawAnimatedButton(context: DrawContext, text: String, mouseX: Int, mouseY: Int, animProgress: Float) {
+    private fun drawAnimatedButton(context: GuiGraphicsExtractor, text: String, mouseX: Int, mouseY: Int, animProgress: Float) {
         val anim = buttonAnimations[text] ?: return
 
         val progress = easeOutCubic(animProgress)
@@ -195,7 +193,7 @@ class MainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
         )
 
         Render2DEngine.renderQuad(
-            context.matrices,
+            context.pose(),
             currentX - buttonWidth / 2f,
             currentY,
             currentX + buttonWidth / 2f,
@@ -219,8 +217,10 @@ class MainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
         return 1 - (1 - x).toDouble().pow(3.0).toFloat()
     }
 
-    override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
-        if (button == 0) {
+    override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
+        val mouseX = event.x()
+        val mouseY = event.y()
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             if (width / 2f - FontRenderers.default.getStringWidth("Kura") <= mouseX && height / 2f - FontRenderers.default.getFontHeight(
                     "Kura"
                 ) * 2 - 5 <= mouseY && width / 2f + FontRenderers.default.getStringWidth(
@@ -228,7 +228,7 @@ class MainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
                 ) > mouseX && height / 2f - 5 > mouseY
             ) {
                 try {
-                    Util.getOperatingSystem().open(URI("https://youtu.be/INE4RacaApQ?si=ShQU8VjfpgdxW8nb"))
+                    Blaze3D.openUri(URI("https://youtu.be/INE4RacaApQ?si=ShQU8VjfpgdxW8nb"))
                 } catch (ignored: Exception) {
                 }
                 playClickSound()
@@ -242,7 +242,7 @@ class MainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
                     mouseY
                 )
             ) {
-                mc.setScreen(SelectWorldScreen(this))
+                mc.gui.setScreen(SelectWorldScreen(this))
                 playClickSound()
             }
 
@@ -254,7 +254,7 @@ class MainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
                     mouseY
                 )
             ) {
-                mc.setScreen(MultiplayerScreen(this))
+                mc.gui.setScreen(JoinMultiplayerScreen(this))
                 playClickSound()
             }
 
@@ -266,7 +266,7 @@ class MainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
                     mouseY
                 )
             ) {
-                mc.setScreen(OptionsScreen(this, mc.options))
+                mc.gui.setScreen(OptionsScreen(this, mc.options))
                 playClickSound()
             }
 
@@ -278,15 +278,15 @@ class MainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
                     mouseY
                 )
             ) {
-                mc.scheduleStop()
+                mc.stop()
                 playClickSound()
             }
         }
 
-        return super.mouseClicked(mouseX, mouseY, button)
+        return super.mouseClicked(event, doubleClick)
     }
 
-    private fun drawClientStatus(context: DrawContext, alpha: Float) {
+    private fun drawClientStatus(context: GuiGraphicsExtractor, alpha: Float) {
         var primaryText = ""
         var secondaryText = ""
         var baseColor = Color.WHITE
@@ -317,12 +317,12 @@ class MainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
         return x - buttonWidth / 2f <= mouseX && y <= mouseY && x + buttonWidth / 2f > mouseX && y + buttonHeight > mouseY
     }
 
-    private fun drawText(context: DrawContext, text: String, x: Float, y: Float, scale: Float, color: Color) {
-        context.matrices.push()
-        context.matrices.translate(x, y, 0f)
-        context.matrices.scale(scale, scale, 1f)
-        FontRenderers.default.drawString(context.matrices, text, 0.0, 0.0, color.rgb)
-        context.matrices.pop()
+    private fun drawText(context: GuiGraphicsExtractor, text: String, x: Float, y: Float, scale: Float, color: Color) {
+        context.pose().pushMatrix()
+        context.pose().translate(x, y)
+        context.pose().scale(scale, scale)
+        FontRenderers.default.drawString(context.pose(), text, 0.0, 0.0, color.rgb)
+        context.pose().popMatrix()
     }
 
     private fun playClickSound() {
@@ -335,15 +335,15 @@ class MainMenuScreen : Screen(Text.literal(Kura.MOD_NAME + "-menu")) {
 
     fun getRainbow(speed: Long, saturation: Float, brightness: Float, alpha: Int, index: Long): Color {
         var speed = speed
-        speed = MathHelper.clamp(speed, 1, 20)
+        speed = Mth.clamp(speed, 1, 20)
 
         val hue =
             ((System.currentTimeMillis() + index) % (10500 - (500 * speed))) / (10500.0f - (500.0f * speed.toFloat()))
         val color = Color(
             Color.HSBtoRGB(
-                MathHelper.clamp(hue, 0.0f, 1.0f),
-                MathHelper.clamp(saturation, 0.0f, 1.0f),
-                MathHelper.clamp(brightness, 0.0f, 1.0f)
+                Mth.clamp(hue, 0.0f, 1.0f),
+                Mth.clamp(saturation, 0.0f, 1.0f),
+                Mth.clamp(brightness, 0.0f, 1.0f)
             )
         )
 

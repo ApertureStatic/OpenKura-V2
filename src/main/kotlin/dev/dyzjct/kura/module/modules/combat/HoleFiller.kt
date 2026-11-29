@@ -1,17 +1,13 @@
 package dev.dyzjct.kura.module.modules.combat
 
+import dev.dyzjct.kura.util.world.placeBlock
 import dev.dyzjct.kura.util.time.TickTimer
-import dev.dyzjct.kura.util.time.TimerUtils
 import dev.dyzjct.kura.util.concurrent.onMainThread
 import dev.dyzjct.kura.util.concurrent.runSynchronized
 import dev.dyzjct.kura.util.entity.EntityUtils.eyePosition
-import dev.dyzjct.kura.util.entity.EntityUtils.isFriend
 import dev.dyzjct.kura.util.entity.EntityUtils.preventEntitySpawning
-import dev.dyzjct.kura.util.entity.EntityUtils.spoofSneak
 import dev.dyzjct.kura.util.graphics.ESPRenderer
 import dev.dyzjct.kura.util.world.hole.HoleType
-import dev.dyzjct.kura.util.inventory.slot.firstBlock
-import dev.dyzjct.kura.util.inventory.slot.hotbarSlots
 import dev.dyzjct.kura.util.math.distance
 import dev.dyzjct.kura.util.math.distanceSqToCenter
 import dev.dyzjct.kura.util.math.isInSight
@@ -19,12 +15,11 @@ import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.event.eventbus.listener
 import dev.dyzjct.kura.event.events.WorldEvent
 import dev.dyzjct.kura.manager.CrystalManager
+import dev.dyzjct.kura.manager.EnemyBehaviorManager
 import dev.dyzjct.kura.manager.EntityManager
 import dev.dyzjct.kura.manager.FriendManager
 import dev.dyzjct.kura.manager.HoleManager
-import dev.dyzjct.kura.manager.HotbarManager.spoofHotbar
-import dev.dyzjct.kura.manager.HotbarManager.swapSpoof
-import dev.dyzjct.kura.manager.RotationManager.addRotations
+import dev.dyzjct.kura.manager.HotbarManager.findItemSlot
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem
@@ -32,8 +27,7 @@ import dev.dyzjct.kura.module.modules.player.AntiMinePlace
 import dev.dyzjct.kura.util.color.ColorRGB
 import dev.dyzjct.kura.util.animation.Easing
 import dev.dyzjct.kura.util.extension.sq
-import dev.dyzjct.kura.util.extension.fastPos
-import dev.dyzjct.kura.util.inventory.HotbarSlot
+import net.minecraft.world.item.Item
 import dev.dyzjct.kura.util.runIf
 import it.unimi.dsi.fastutil.longs.Long2LongMaps
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap
@@ -41,13 +35,12 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import it.unimi.dsi.fastutil.objects.Object2FloatOpenHashMap
 import it.unimi.dsi.fastutil.objects.Object2LongMaps
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap
-import net.minecraft.block.Blocks
-import net.minecraft.entity.Entity
-import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket
-import net.minecraft.util.Hand
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Box
-import net.minecraft.util.math.Vec3d
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.player.Player
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
 import java.awt.Color
 import java.util.*
 
@@ -57,15 +50,18 @@ object HoleFiller :
     private var obbyHole = bsetting("ObbyHole", true)
     private var twoBlocksHole = bsetting("2BlocksHole", true)
     private var fourBlocksHole = bsetting("4BlocksHole", true)
+    private var placeRange = dsetting("PlaceRange", 5.5, 1.0, 8.0)
     private var detectRange = fsetting("DetectRange", 5.0f, 0.0f, 16.0f)
     private var hRange = fsetting("HRange", 0.5f, 0.0f, 4.0f)
     private var vRange = fsetting("VRange", 3.0f, 0.0f, 8.0f)
     private var distanceBalance = fsetting("DistanceBalance", 1.0f, -5.0f, 5.0f)
     private var fillDelay = isetting("FillDelay", 50, 0, 1000)
     private var fillTimeout = isetting("FillTimeout", 100, 0, 1000)
+    private var predict = bsetting("Predict", true)
+    val predictEnabled: Boolean get() = predict.value
+    val trackingRange: Double get() = detectRange.value.toDouble()
     private var rotation = bsetting("Rotation", true)
     private var webFill = bsetting("WebFill", false)
-    private var switchBypass = bsetting("SwitchBypass", false)
     private var targetColor = csetting("TargetColor", Color(32, 255, 32, 50))
     private var otherColor = csetting("OtherColor", Color(255, 222, 32, 50))
     private var filledColor = csetting("FilledColor", Color(255, 32, 32, 50))
@@ -88,7 +84,7 @@ object HoleFiller :
 
     init {
         listener<WorldEvent.ClientBlockUpdate> {
-            if (!it.newState.isReplaceable) {
+            if (!it.newState.canBeReplaced()) {
                 placeMap.remove(it.pos.asLong())
                 if (it.pos == nextHole) nextHole = null
                 renderBlockMap.runSynchronized {
@@ -114,7 +110,7 @@ object HoleFiller :
                         val size = progress * 0.5
                         val n = 0.5 - size
                         val p = 0.5 + size
-                        val box = Box(
+                        val box = AABB(
                             it.key.x + n, it.key.y + n, it.key.z + n,
                             it.key.x + p, it.key.y + p, it.key.z + p,
                         )
@@ -127,10 +123,8 @@ object HoleFiller :
         }
 
         onLoop {
-            val slot =
-                if (webFill.value) player.hotbarSlots.firstBlock(Blocks.COBWEB)
-                    ?: player.hotbarSlots.firstBlock(Blocks.OBSIDIAN)
-                    ?: return@onLoop else player.hotbarSlots.firstBlock(Blocks.OBSIDIAN) ?: return@onLoop
+            val slot = if (webFill.value && findItemSlot(Blocks.COBWEB.asItem()) != null) Blocks.COBWEB.asItem()
+                else Blocks.OBSIDIAN.asItem().takeIf { findItemSlot(it) != null } ?: return@onLoop
             val place = placeTimer.tick(fillDelay.value)
 
             if (place || updateTimer.tickAndReset(25L)) {
@@ -167,27 +161,30 @@ object HoleFiller :
         val set = LongOpenHashSet()
 
         for (entity in EntityManager.players) {
-            if (entity == player) continue
-            if (!entity.isAlive) continue
-            if (entity == player) continue
-            if (entity.isFriend) continue
-            if (player.squaredDistanceTo(entity) > sqRange) continue
+            if (entity === player) continue
+            if (entity.level() !== world) continue
+            if (!entity.isAlive || entity.isRemoved || entity.isSpectator) continue
+            if (FriendManager.isTeammate(entity)) continue
+            if (player.distanceToSqr(entity) > sqRange) continue
 
-            val current = entity.pos
-            val predict = entity.calcPredict(current)
+            val current = entity.position()
+            val predictPos = entity.calcPredict(current)
+            val trajectory = entity.calcPredictTrajectory()
 
             for (holeInfo in holeInfos) {
                 if (entity.y <= holeInfo.blockPos.y + 0.5) continue
                 if (holeInfo.toward && holeInfo.playerDist - entity.horizontalDist(holeInfo.center) < distanceBalance.value) continue
 
                 if (holeInfo.detectBox.contains(current)
-                    || !holeInfo.toward
-                    && (holeInfo.detectBox.contains(predict) || Box.raycast(
-                        entity.blockStateAtPos.getCollisionShape(world, entity.blockPos).boundingBoxes,
-                        current,
-                        predict,
-                        entity.blockPos
-                    ) != null)
+                    || !holeInfo.toward && predict.value
+                    && (holeInfo.detectBox.contains(predictPos)
+                        || trajectory.any { holeInfo.detectBox.contains(it) }
+                        || AABB.clip(
+                            entity.inBlockState.getCollisionShape(world, entity.blockPosition()).toAabbs(),
+                            current,
+                            predictPos,
+                            entity.blockPosition()
+                        ) != null)
                 ) {
                     set.add(holeInfo.blockPos.asLong())
                     renderBlockMap.putIfAbsent(holeInfo.blockPos, -1L)
@@ -208,14 +205,15 @@ object HoleFiller :
         val placeable = Object2FloatOpenHashMap<BlockPos>()
 
         for (entity in EntityManager.players) {
-            if (entity == player) continue
-            if (!entity.isAlive) continue
-            if (entity == player) continue
-            if (FriendManager.isFriend(entity)) continue
-            if (player.squaredDistanceTo(entity) > sqRange) continue
+            if (entity === player) continue
+            if (entity.level() !== world) continue
+            if (!entity.isAlive || entity.isRemoved || entity.isSpectator) continue
+            if (FriendManager.isTeammate(entity)) continue
+            if (player.distanceToSqr(entity) > sqRange) continue
 
-            val current = entity.pos
-            val predict = entity.calcPredict(current)
+            val current = entity.position()
+            val predictPos = entity.calcPredict(current)
+            val trajectory = entity.calcPredictTrajectory()
 
             for (holeInfo in holeInfos) {
                 if (entity.y <= holeInfo.blockPos.y + 0.5) continue
@@ -223,13 +221,15 @@ object HoleFiller :
                 if (holeInfo.toward && holeInfo.playerDist - dist < distanceBalance.value) continue
 
                 if (holeInfo.detectBox.contains(current)
-                    || !holeInfo.toward
-                    && (holeInfo.detectBox.contains(predict) || Box.raycast(
-                        entity.blockStateAtPos.getCollisionShape(world, entity.blockPos).boundingBoxes,
-                        current,
-                        predict,
-                        entity.blockPos
-                    ) != null)
+                    || !holeInfo.toward && predict.value
+                    && (holeInfo.detectBox.contains(predictPos)
+                        || trajectory.any { holeInfo.detectBox.contains(it) }
+                        || AABB.clip(
+                            entity.inBlockState.getCollisionShape(world, entity.blockPosition()).toAabbs(),
+                            current,
+                            predictPos,
+                            entity.blockPosition()
+                        ) != null)
                 ) {
 
                     placeable[holeInfo.blockPos] = dist.toFloat()
@@ -243,7 +243,7 @@ object HoleFiller :
         val targetPos = placeable.object2FloatEntrySet().asSequence()
             .runIf(checkRotation) {
                 filter {
-                    Box(
+                    AABB(
                         it.key.x.toDouble(), it.key.y - 1.0, it.key.z.toDouble(),
                         it.key.x + 1.0, it.key.y.toDouble(), it.key.z + 1.0,
                     ).isInSight(eyePos, CrystalManager.rotation)
@@ -268,14 +268,15 @@ object HoleFiller :
         var minDistPos: BlockPos? = null
 
         for (entity in EntityManager.players) {
-            if (entity == player) continue
-            if (!entity.isAlive) continue
-            if (entity == player) continue
-            if (FriendManager.isFriend(entity)) continue
-            if (player.squaredDistanceTo(entity) > sqRange) continue
+            if (entity === player) continue
+            if (entity.level() !== world) continue
+            if (!entity.isAlive || entity.isRemoved || entity.isSpectator) continue
+            if (FriendManager.isTeammate(entity)) continue
+            if (player.distanceToSqr(entity) > sqRange) continue
 
-            val current = entity.pos
-            val predict = entity.calcPredict(current)
+            val current = entity.position()
+            val predictPos = entity.calcPredict(current)
+            val trajectory = entity.calcPredictTrajectory()
 
             for (holeInfo in holeInfos) {
                 if (entity.y <= holeInfo.blockPos.y + 0.5) continue
@@ -285,13 +286,15 @@ object HoleFiller :
                 if (holeInfo.toward && holeInfo.playerDist - dist < distanceBalance.value) continue
 
                 if (holeInfo.detectBox.contains(current)
-                    || !holeInfo.toward
-                    && (holeInfo.detectBox.contains(predict) || Box.raycast(
-                        entity.blockStateAtPos.getCollisionShape(world, entity.blockPos).boundingBoxes,
-                        current,
-                        predict,
-                        entity.blockPos
-                    ) != null)
+                    || !holeInfo.toward && predict.value
+                    && (holeInfo.detectBox.contains(predictPos)
+                        || trajectory.any { holeInfo.detectBox.contains(it) }
+                        || AABB.clip(
+                            entity.inBlockState.getCollisionShape(world, entity.blockPosition()).toAabbs(),
+                            current,
+                            predictPos,
+                            entity.blockPosition()
+                        ) != null)
                 ) {
 
                     minDistPos = holeInfo.blockPos
@@ -305,7 +308,7 @@ object HoleFiller :
 
     private fun SafeClientEvent.getHoleInfos(): List<IntermediateHoleInfo> {
         val eyePos = player.eyePosition
-        val rangeSq = CombatSystem.placeRange.sq
+        val rangeSq = placeRange.value.sq
         val entities = EntityManager.entity.filter {
             it.preventEntitySpawning && it.isAlive
         }
@@ -338,7 +341,7 @@ object HoleFiller :
                     .filter { !placeMap.containsKey(it.asLong()) }
                     .minByOrNull { eyePos.distanceSqToCenter(it) }
                     ?.let {
-                        val box = Box(
+                        val box = AABB(
                             holeInfo.boundingBox.minX - hRange.value,
                             holeInfo.boundingBox.minY,
                             holeInfo.boundingBox.minZ - hRange.value,
@@ -352,7 +355,7 @@ object HoleFiller :
                         } else {
                             val dist = player.horizontalDist(holeInfo.center)
                             val prevDist =
-                                distance(player.lastRenderX, player.lastRenderZ, holeInfo.center.x, holeInfo.center.z)
+                                distance(player.xOld, player.zOld, holeInfo.center.x, holeInfo.center.z)
                             IntermediateHoleInfo(
                                 holeInfo.center,
                                 it,
@@ -366,51 +369,40 @@ object HoleFiller :
             .toList()
     }
 
-    private fun Entity.horizontalDist(vec3d: Vec3d): Double {
+    private fun Entity.horizontalDist(vec3d: Vec3): Double {
         return distance(this.x, this.z, vec3d.x, vec3d.z)
     }
 
-    private fun Entity.calcPredict(current: Vec3d): Vec3d {
-        return if (CombatSystem.predictTicks == 0) {
-            current
+    private fun Entity.calcPredict(current: Vec3): Vec3 {
+        if (!predict.value || CombatSystem.predictTicks <= 0) return current
+        return if (this is Player) {
+            EnemyBehaviorManager.predictPos(this)
         } else {
-            Vec3d(
-                this.x + (this.x - this.lastRenderX) * CombatSystem.predictTicks,
-                this.y + (this.y - this.lastRenderY) * CombatSystem.predictTicks,
-                this.z + (this.z - this.lastRenderZ) * CombatSystem.predictTicks
-            )
+            current
         }
     }
 
-    private fun SafeClientEvent.placeBlock(slot: HotbarSlot, pos: BlockPos) {
-        onMainThread {
-            if (rotation.value) {
-                (nextHole ?: getRotationPos(holeInfos))?.let {
-                    addRotations(it.toCenterPos())
-                }
-            }
-            player.spoofSneak {
-                if (!switchBypass.value) {
-                    spoofHotbar(slot) {
-                        connection.sendPacket(fastPos(pos))
-                    }
-                } else {
-                    swapSpoof(slot) {
-                        connection.sendPacket(fastPos(pos))
-                    }
-                }
-            }
-            connection.sendPacket(HandSwingC2SPacket(Hand.MAIN_HAND))
+    private fun Entity.calcPredictTrajectory(): List<Vec3> {
+        if (!predict.value || CombatSystem.predictTicks <= 0) return emptyList()
+        return if (this is Player) {
+            EnemyBehaviorManager.predictTrajectory(this)
+        } else {
+            emptyList()
         }
+    }
 
-        placeMap[pos.asLong()] = System.currentTimeMillis() + fillTimeout.value
-        placeTimer.reset()
+    private fun SafeClientEvent.placeBlock(slot: Item, pos: BlockPos) {
+        onMainThread {
+            if (!placeBlock(pos, slot, airPlace = true, rotate = rotation.value)) return@onMainThread
+            placeMap[pos.asLong()] = System.currentTimeMillis() + fillTimeout.value
+            placeTimer.reset()
+        }
     }
 
     private class IntermediateHoleInfo(
-        val center: Vec3d,
+        val center: Vec3,
         val blockPos: BlockPos,
-        val detectBox: Box,
+        val detectBox: AABB,
         val playerDist: Double,
         val toward: Boolean
     )

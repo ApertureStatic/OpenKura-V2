@@ -2,25 +2,20 @@ package dev.dyzjct.kura.module.hud
 
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.HUDModule
-import dev.dyzjct.kura.module.modules.client.Colors
-import dev.dyzjct.kura.system.render.newfont.FontRenderers
 import dev.dyzjct.kura.util.concurrent.runSafe
-import net.minecraft.client.gui.DrawContext
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 object ServerHUD : HUDModule(
     name = "Server",
     langName = "服务器显示",
-    x = 160f,
-    y = 160f,
+    x = 110f,
+    y = 66f,
     category = Category.HUD
 ) {
-    override fun onRender(context: DrawContext) {
+    override fun onRender(context: GuiGraphicsExtractor) {
         runSafe {
-            val fontColor = Colors.hudColor.value.rgb
-            val final =
-                "IP " + "\u00a7f" + if (mc.isInSingleplayer) "Single Player" else mc.currentServerEntry?.address
-            FontRenderers.lexend.drawString(context.matrices, final, x + 2.0, y + 3.0, fontColor)
-            width = FontRenderers.lexend.getStringWidth(final) + 4
+            val addr = if (mc.hasSingleplayerServer()) "Single Player" else mc.currentServer?.ip ?: "Unknown"
+            renderInfoHud(context, "SERVER", addr, InfoTone.SECONDARY)
         }
     }
 }

@@ -17,12 +17,12 @@ object Zoom : Module(
 
     override fun onEnable() {
         startTime = System.currentTimeMillis()
-        fov = if (CustomFov.isEnabled) CustomFov.fov.value else mc.options.fov.value.toDouble()
+        fov = if (CustomFov.isEnabled) CustomFov.fov.value else mc.options.fov().get().toDouble()
     }
 
     init {
         onLoop {
-            val normal = if (CustomFov.isEnabled) CustomFov.fov.value else mc.options.fov.value.toDouble()
+            val normal = if (CustomFov.isEnabled) CustomFov.fov.value else mc.options.fov().get().toDouble()
             val target = minOf(normal, 50.0)
             fov = target + (normal - target) * Easing.IN_EXPO.dec(Easing.toDelta(startTime, fadeLength))
         }

@@ -1,64 +1,102 @@
 package dev.dyzjct.kura.module.hud
 
-import com.mojang.blaze3d.platform.GlStateManager
+import dev.dyzjct.kura.util.inventory.armorItems
+import dev.dyzjct.kura.gui.clickgui.render.DrawScope
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.HUDModule
+import dev.dyzjct.kura.module.modules.client.ClickGui
+import dev.dyzjct.kura.module.modules.client.UiSetting
+import dev.dyzjct.kura.system.render.graphic.Render2DEngine
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
-import net.minecraft.client.gui.DrawContext
-import net.minecraft.item.ItemStack
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import java.awt.Color
 
-object ArmorHUD : HUDModule(name = "ArmorHUD", langName = "装备渲染", category = Category.HUD) {
-    private var damage = bsetting("RenderDamage", true)
+object ArmorHUD : HUDModule(name = "ArmorHUD", langName = "装备渲染", x = 220f, y = 310f, category = Category.HUD) {
+    private val damage = bsetting("RenderDamage", true)
 
-    override var width = 80f
-    override var height
-        get() = if (damage.value) 25f else 15f
-        set(value) {}
+    private const val SLOT_STEP = 19f
+    private const val SLOT_W = 16f
 
-    override fun onRender(context: DrawContext) {
-        var iteration = 0
-        for (item in mc.player?.inventory?.armor ?: listOf<ItemStack>()) {
-            ++iteration
-            if (item.isEmpty) continue
-            val xPos = x - 90 + (9 - iteration) * 20 - 8
+    override var width: Float = 80f
+    override var height: Float
+        get() = if (damage.value) 29f else 18f
+        set(_) {}
 
-            val offsetY = if (damage.value) 10 else 0
+    override fun prepareEditorLayout() {
+        width = 80f
+    }
 
-            GlStateManager._enableDepthTest()
-            context.drawItem(item, xPos.toInt(), (y + offsetY).toInt())
-            context.drawItemInSlot(mc.textRenderer, item, xPos.toInt(), (y + offsetY).toInt())
-            GlStateManager._disableDepthTest()
-            val itemCount = item.count.toString()
-            FontRenderers.lexend.drawString(
-                context.matrices, itemCount,
-                (xPos + 18 - FontRenderers.lexend.getStringWidth(itemCount)),
-                (y + offsetY + 9),
-                -1,
-                false
+    override fun onRender(context: GuiGraphicsExtractor) {
+        val armorItems = mc.player?.armorItems ?: return
+        if (armorItems.all { it.isEmpty }) return
+        renderArmorRow(context, armorItems.reversed(), preview = false)
+    }
 
+    override fun DrawScope.renderEditorPreview(mouseX: Float, mouseY: Float) {
+        val armorItems = mc.player?.armorItems
+        if (armorItems != null && armorItems.any { !it.isEmpty }) {
+            renderArmorRow(context, armorItems.reversed(), preview = false)
+        } else {
+            val samples = listOf(
+                ItemStack(Items.NETHERITE_HELMET),
+                ItemStack(Items.NETHERITE_CHESTPLATE),
+                ItemStack(Items.NETHERITE_LEGGINGS),
+                ItemStack(Items.NETHERITE_BOOTS)
             )
-            if (damage.value) {
-                drawDamage(context, item, xPos.toInt(), y.toInt())
-            }
+            renderArmorRow(context, samples, preview = true)
         }
     }
 
-    private fun drawDamage(context: DrawContext, itemstack: ItemStack, x: Int, y: Int) {
-        if (!itemstack.isDamageable) return
-        val green = ((itemstack.maxDamage - itemstack.damage).toFloat() / itemstack.maxDamage).coerceIn(0f, 1f)
-        val red = 1.0f - green
-        val dmg = 100 - (red * 100.0f).toInt()
-        FontRenderers.lexend.drawString(
-            context.matrices, dmg.toString(),
-            (x + 8 - FontRenderers.lexend.getStringWidth(dmg.toString()) / 2),
-            (y + 3).toFloat(),
-            toHex((red * 255.0f).toInt(), (green * 255.0f).toInt(), 0),
-            false
+    private fun renderArmorRow(context: GuiGraphicsExtractor, items: List<ItemStack>, preview: Boolean) {
+        prepareEditorLayout()
+        val scheme = UiSetting.getM3Scheme()
+        val font = FontRenderers.ui
+        val itemOffsetY = if (damage.value) 10f else 1f
 
-        )
-    }
+        for (i in 0 until 4) {
+            val item = items.getOrNull(i) ?: ItemStack.EMPTY
+            if (item.isEmpty) continue
+            val slotX = x + 3f + i * SLOT_STEP
+            val itemY = y + itemOffsetY
 
-    private fun toHex(r: Int, g: Int, b: Int): Int {
-        return -0x1000000 or (r and 0xFF shl 16) or (g and 0xFF shl 8) or (b and 0xFF)
+            context.item(item, slotX.toInt(), itemY.toInt())
+            context.itemDecorations(mc.font, item, slotX.toInt(), itemY.toInt())
+
+            if (damage.value && item.isDamageableItem) {
+                val ratio = if (preview) {
+                    (0.92f - i * 0.14f).coerceIn(0.15f, 1f)
+                } else {
+                    ((item.maxDamage - item.damageValue).toFloat() / item.maxDamage.coerceAtLeast(1)).coerceIn(0f, 1f)
+                }
+                val pct = (ratio * 100f).toInt()
+                val durColor = when {
+                    ratio > 0.60f -> scheme.success
+                    ratio > 0.25f -> scheme.warning
+                    else -> scheme.error
+                }
+
+                val pctStr = "$pct"
+                drawHudText(
+                    context = context,
+                    text = pctStr,
+                    tx = slotX + (SLOT_W - font.getStringWidth(pctStr)) * 0.5f,
+                    ty = centeredTextY(y, 10f, font),
+                    color = durColor,
+                    withShadow = true,
+                    font = font
+                )
+
+                // Clean slim durability bar under item (only in preview since itemDecorations draws live vanilla bar)
+                if (preview) {
+                    val barW = 13f
+                    val barX = slotX + 1.5f
+                    val barY = itemY + 13.5f
+                    Render2DEngine.drawRect(context.pose(), barX, barY, barW, 1.5f, Color(0, 0, 0, 180))
+                    Render2DEngine.drawRect(context.pose(), barX, barY, barW * ratio, 1.5f, durColor)
+                }
+            }
+        }
     }
 }

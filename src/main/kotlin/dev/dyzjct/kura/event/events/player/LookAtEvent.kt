@@ -3,17 +3,17 @@ package dev.dyzjct.kura.event.events.player
 import dev.dyzjct.kura.event.eventbus.Event
 import dev.dyzjct.kura.event.eventbus.IEventPosting
 import dev.dyzjct.kura.event.eventbus.NamedProfilerEventBus
-import net.minecraft.util.math.Vec3d
+import net.minecraft.world.phys.Vec3
 
 class LookAtEvent : Event, IEventPosting by NamedProfilerEventBus("kuraLookAtEvent") {
-    var target: Vec3d? = null
+    var target: Vec3? = null
     var yaw: Float? = null
     var pitch: Float? = null
     var rotation: Boolean = false
     var speed: Float? = null
     var priority = 0f
 
-    fun setTarget(target: Vec3d?, speed: Float, priority: Float) {
+    fun setTarget(target: Vec3?, speed: Float, priority: Float) {
         if (priority >= this.priority) {
             this.rotation = false
             this.priority = priority

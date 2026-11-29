@@ -1,32 +1,29 @@
 package dev.dyzjct.kura.mixin.screen;
 
-import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.dyzjct.kura.gui.screen.PeekScreen;
 import dev.dyzjct.kura.module.modules.render.ToolTips;
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine;
-import net.minecraft.block.ShulkerBoxBlock;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.gui.screen.ingame.ScreenHandlerProvider;
-import net.minecraft.client.render.DiffuseLighting;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.inventory.Inventories;
-import net.minecraft.inventory.SimpleInventory;
-import net.minecraft.item.*;
-import net.minecraft.item.map.MapState;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.ShulkerBoxScreenHandler;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.collection.DefaultedList;
-import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
-import org.lwjgl.opengl.GL11;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.MenuAccess;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.state.MapRenderState;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.ShulkerBoxMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.MapItem;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -35,248 +32,118 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.util.Arrays;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 
-@Mixin(value = {HandledScreen.class})
-public abstract class MixinHandledScreen<T extends ScreenHandler> extends Screen implements ScreenHandlerProvider<T> {
-    @Unique
-    private static final Identifier CONTAINER_BACKGROUND = Identifier.of("kura", "textures/container.png");
-    @Unique
-    private static final Identifier MAP_BACKGROUND = Identifier.of("kura", "textures/map_background.png");
-    @Unique
-    private static final ItemStack[] ITEMS = new ItemStack[27];
-    @Unique
-    private final Map<Render2DEngine.Rectangle, Integer> clickableRects = new HashMap<>();
-    @Shadow
-    @Nullable
-    protected Slot focusedSlot;
-    @Shadow
-    protected int x;
-    @Shadow
-    protected int y;
+@Mixin(AbstractContainerScreen.class)
+public abstract class MixinHandledScreen<T extends AbstractContainerMenu> extends Screen implements MenuAccess<T> {
+    @Unique private static final Identifier CONTAINER_BACKGROUND = Identifier.fromNamespaceAndPath("kura", "textures/container.png");
+    @Unique private static final Identifier MAP_BACKGROUND = Identifier.fromNamespaceAndPath("kura", "textures/map_background.png");
+    @Unique private final Map<Render2DEngine.Rectangle, Integer> kura$clickableSlots = new LinkedHashMap<>();
+    @Shadow protected Slot hoveredSlot;
 
-    protected MixinHandledScreen(Text title) {
+    protected MixinHandledScreen(Component title) {
         super(title);
     }
 
-    @Inject(method = "render", at = @At("TAIL"))
-    private void onRender(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        clickableRects.clear();
-        if (!ToolTips.INSTANCE.isEnabled()) return;
+    @Unique
+    private void kura$extractStoragePreviews(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+        kura$clickableSlots.clear();
+        if (!ToolTips.INSTANCE.isEnabled() || minecraft.player == null) return;
+        context.nextStratum();
+        if (ToolTips.INSTANCE.getShulkerRegear().getValue() && minecraft.player.containerMenu == getMenu()) {
+            int column = 0;
+            int top = 20;
+            int bottom = context.guiHeight();
+            int width = context.guiWidth();
+            int[] columns = {8, width - 176, 178, width - 352};
+            for (Slot slot : getMenu().slots) {
+                ItemStack stack = slot.getItem();
+                if (!(stack.getItem() instanceof BlockItem block) || !(block.getBlock() instanceof ShulkerBoxBlock)) continue;
+                if (top + 67 > bottom) {
+                    if (++column >= columns.length) break;
+                    top = 20;
+                }
+                int left = columns[column];
+                kura$extractStorage(context, stack, left, top);
+                kura$clickableSlots.put(new Render2DEngine.Rectangle(left, top, left + 176, top + 67), slot.index);
+                top += 67;
+            }
+        }
+        if (hoveredSlot != null && getMenu().getCarried().isEmpty()
+                && ToolTips.INSTANCE.getStorage().getValue() && ToolTips.INSTANCE.hasItems(hoveredSlot.getItem())) {
+            int left = Math.clamp(mouseX + 8, 0, Math.max(0, context.guiWidth() - 176));
+            int top = Math.max(0, mouseY - 82);
+            kura$extractStorage(context, hoveredSlot.getItem(), left, top);
+        }
+    }
+
+    @Unique
+    private void kura$extractStorage(GuiGraphicsExtractor context, ItemStack stack, int left, int top) {
+        int tint = 0xFFFFFFFF;
+        if (stack.getItem() instanceof BlockItem block && block.getBlock() instanceof ShulkerBoxBlock shulker && shulker.getColor() != null) {
+            tint = 0xFF000000 | shulker.getColor().getTextureDiffuseColor();
+        }
+        context.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_BACKGROUND, left, top, 0, 0, 176, 67, 176, 67, tint);
+        var items = ToolTips.INSTANCE.previewItems(stack, minecraft.level);
+        for (int index = 0; index < items.size(); index++) {
+            ItemStack item = items.get(index);
+            if (item.isEmpty()) continue;
+            int x = left + 8 + index % 9 * 18;
+            int y = top + 7 + index / 9 * 18;
+            context.item(item, x, y);
+            context.itemDecorations(font, item, x, y);
+        }
+    }
+
+    @Inject(method = "extractTooltip", at = @At("HEAD"), cancellable = true)
+    private void kura$extractMapPreview(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo info) {
+        kura$extractStoragePreviews(context, mouseX, mouseY);
+        if (!ToolTips.INSTANCE.isEnabled() || !ToolTips.INSTANCE.getMaps().getValue() || hoveredSlot == null
+                || !getMenu().getCarried().isEmpty() || minecraft.level == null) return;
+        ItemStack stack = hoveredSlot.getItem();
+        if (!stack.is(Items.FILLED_MAP)) return;
+        var id = stack.get(DataComponents.MAP_ID);
+        if (id == null) return;
+        var data = MapItem.getSavedData(id, minecraft.level);
+        if (data == null) return;
+        int left = Math.clamp(mouseX + 8, 0, Math.max(0, context.guiWidth() - 100));
+        int top = Math.clamp(mouseY - 12, 0, Math.max(0, context.guiHeight() - 100));
+        context.nextStratum();
+        context.blit(RenderPipelines.GUI_TEXTURED, MAP_BACKGROUND, left, top, 0, 0, 100, 100, 100, 100);
+        MapRenderState state = new MapRenderState();
+        minecraft.getMapRenderer().extractRenderState(id, data, state);
+        context.pose().pushMatrix();
         try {
-            if (client == null) return;
-            if (client.player == null) return;
-            if (focusedSlot != null && !focusedSlot.getStack().isEmpty() && client.player.playerScreenHandler.getCursorStack().isEmpty()) {
-                if (ToolTips.INSTANCE.hasItems(focusedSlot.getStack()) && ToolTips.INSTANCE.getStorage().getValue()) {
-                    renderShulkerToolTip(context, mouseX, mouseY, focusedSlot.getStack());
-                } else if (focusedSlot.getStack().getItem() == Items.FILLED_MAP && ToolTips.INSTANCE.getMaps().getValue()) {
-                    drawMapPreview(context, focusedSlot.getStack(), mouseX, mouseY);
-                }
-            }
-            int xOffset = 0;
-            int yOffset = 20;
-            int stage = 0;
-
-            if (ToolTips.INSTANCE.getShulkerRegear().getValue()) {
-                for (int i1 = 0; i1 < client.player.currentScreenHandler.slots.size(); ++i1) {
-                    Slot slot = client.player.currentScreenHandler.slots.get(i1);
-                    if (slot.getStack().isEmpty()) continue;
-
-                    if (slot.getStack().getItem() instanceof BlockItem && ((BlockItem) slot.getStack().getItem()).getBlock() instanceof ShulkerBoxBlock) {
-                        renderShulkerToolTip(context, xOffset, yOffset + 67, slot.getStack());
-                        clickableRects.put(new Render2DEngine.Rectangle(xOffset, yOffset, xOffset + 176, yOffset + 67), slot.id);
-                        yOffset += 67;
-                        if (stage == 0) {
-                            if (yOffset + 67 >= client.getWindow().getScaledHeight()) {
-                                yOffset = 20;
-                                xOffset = client.getWindow().getScaledWidth() - 176;
-                                stage = 1;
-                            }
-                        } else if (stage == 1) {
-                            if (yOffset + 67 >= client.getWindow().getScaledHeight()) {
-                                yOffset = 20;
-                                xOffset = 170;
-                                stage = 2;
-                            }
-                        } else {
-                            if (yOffset + 67 >= client.getWindow().getScaledHeight()) {
-                                yOffset = 20;
-                                xOffset = client.getWindow().getScaledWidth() - 352;
-                                stage = 0;
-                            }
-                        }
-                    }
-                }
-            }
-        } catch (Exception ignored) {
+            context.pose().translate(left + 8, top + 8).scale(84f / 128f);
+            context.map(state);
+        } finally {
+            context.pose().popMatrix();
         }
-    }
-
-    @Unique
-    public void renderShulkerToolTip(DrawContext context, int mouseX, int mouseY, ItemStack stack) {
-        try {
-            DefaultedList<ItemStack> itemStacks = DefaultedList.ofSize(27, ItemStack.EMPTY);
-            net.minecraft.component.type.ContainerComponent container = stack.get(net.minecraft.component.DataComponentTypes.CONTAINER);
-            if (container != null) {
-                container.copyTo(itemStacks);
-            } else {
-                net.minecraft.component.type.NbtComponent blockEntityData = stack.get(net.minecraft.component.DataComponentTypes.BLOCK_ENTITY_DATA);
-                if (blockEntityData != null && client != null && client.world != null) {
-                    Inventories.readNbt(blockEntityData.copyNbt(), itemStacks, client.world.getRegistryManager());
-                }
-            }
-            float[] colors = new float[]{1F, 1F, 1F};
-            Item focusedItem = stack.getItem();
-            if (focusedItem instanceof BlockItem && ((BlockItem) focusedItem).getBlock() instanceof ShulkerBoxBlock) {
-                try {
-                    net.minecraft.util.DyeColor dyeColor = ShulkerBoxBlock.getColor(stack.getItem());
-                    if (dyeColor != null) {
-                        int c = dyeColor.getEntityColor();
-                        colors = new float[]{(c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f};
-                    }
-                } catch (NullPointerException npe) {
-                    colors = new float[]{1F, 1F, 1F};
-                }
-            }
-            draw(context, itemStacks, mouseX, mouseY, colors);
-        } catch (Exception ignored) {
-        }
-    }
-
-
-    @Inject(method = "drawMouseoverTooltip", at = @At("HEAD"), cancellable = true)
-    private void onDrawMouseoverTooltip(DrawContext context, int x, int y, CallbackInfo ci) {
-        if (!ToolTips.INSTANCE.isEnabled()) return;
-        if (client != null && client.player != null) {
-            if (focusedSlot != null && !focusedSlot.getStack().isEmpty() && client.player.playerScreenHandler.getCursorStack().isEmpty()) {
-                if (focusedSlot.getStack().getItem() == Items.FILLED_MAP && ToolTips.INSTANCE.getMaps().getValue())
-                    ci.cancel();
-            }
-        }
-    }
-
-    @Unique
-    private void draw(DrawContext context, DefaultedList<ItemStack> itemStacks, int mouseX, int mouseY, float[] colors) {
-        // RenderSystem.ligh();
-        RenderSystem.disableDepthTest();
-        GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
-
-        mouseX += 8;
-        mouseY -= 82;
-
-        drawBackground(context, mouseX, mouseY, colors);
-
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        DiffuseLighting.enableGuiDepthLighting();
-        int row = 0;
-        int i = 0;
-        for (ItemStack itemStack : itemStacks) {
-            context.drawItem(itemStack, mouseX + 8 + i * 18, mouseY + 7 + row * 18);
-            if (client != null) {
-                context.drawItemInSlot(client.textRenderer, itemStack, mouseX + 8 + i * 18, mouseY + 7 + row * 18);
-            }
-            i++;
-            if (i >= 9) {
-                i = 0;
-                row++;
-            }
-        }
-        DiffuseLighting.disableGuiDepthLighting();
-        RenderSystem.enableDepthTest();
-    }
-
-    @Unique
-    private void drawBackground(DrawContext context, int x, int y, float[] colors) {
-        RenderSystem.disableBlend();
-        RenderSystem.setShaderColor(colors[0], colors[1], colors[2], 1F);
-        RenderSystem.texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-        RenderSystem.texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR_MIPMAP_LINEAR);
-        context.drawTexture(CONTAINER_BACKGROUND, x, y, 0, 0, 176, 67, 176, 67);
-        RenderSystem.enableBlend();
-    }
-
-    @Unique
-    private void drawMapPreview(DrawContext context, ItemStack stack, int x, int y) {
-        if (client != null) {
-            RenderSystem.enableBlend();
-            context.getMatrices().push();
-            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-
-            int y1 = y - 12;
-            int y2 = y1 + 100;
-            int x1 = x + 8;
-            int x2 = x1 + 100;
-            int z;
-
-            context.drawTexture(MAP_BACKGROUND, x1, y1, x2, y2, 0, 0);
-            MapState mapState = FilledMapItem.getMapState(stack, client.world);
-
-            if (mapState != null) {
-                mapState.getPlayerSyncData(client.player);
-
-                x1 += 8;
-                y1 += 8;
-                z = 310;
-                double scale = (double) (100 - 16) / 128.0D;
-                context.getMatrices().translate(x1, y1, z);
-                context.getMatrices().scale((float) scale, (float) scale, 0);
-                VertexConsumerProvider.Immediate consumer = client.getBufferBuilders().getEntityVertexConsumers();
-                net.minecraft.component.type.MapIdComponent mapId = stack.get(net.minecraft.component.DataComponentTypes.MAP_ID);
-                if (mapId != null) {
-                    client.gameRenderer.getMapRenderer().draw(context.getMatrices(), consumer, mapId, mapState, false, 0xF000F0);
-                }
-            }
-            context.getMatrices().pop();
-        }
+        info.cancel();
     }
 
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
-    private void mouseClicked(double mouseX, double mouseY, int button, CallbackInfoReturnable<Boolean> cir) {
-        if (!ToolTips.INSTANCE.isEnabled()) return;
-        try {
-            if (client == null) return;
-            if (client.player == null) return;
-            if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE && focusedSlot != null && !focusedSlot.getStack().isEmpty() && client.player.playerScreenHandler.getCursorStack().isEmpty()) {
-                ItemStack itemStack = focusedSlot.getStack();
-
-                if (ToolTips.INSTANCE.hasItems(itemStack) && ToolTips.INSTANCE.getMiddleClickOpen().getValue()) {
-
-                    Arrays.fill(ITEMS, ItemStack.EMPTY);
-                    net.minecraft.component.type.ContainerComponent container = itemStack.get(net.minecraft.component.DataComponentTypes.CONTAINER);
-                    if (container != null) {
-                        DefaultedList<ItemStack> list = DefaultedList.ofSize(27, ItemStack.EMPTY);
-                        container.copyTo(list);
-                        for (int i = 0; i < 27; i++) {
-                            ITEMS[i] = list.get(i);
-                        }
-                    } else {
-                        net.minecraft.component.type.NbtComponent blockEntityData = itemStack.get(net.minecraft.component.DataComponentTypes.BLOCK_ENTITY_DATA);
-                        if (blockEntityData != null && client.world != null) {
-                            DefaultedList<ItemStack> list = DefaultedList.ofSize(27, ItemStack.EMPTY);
-                            Inventories.readNbt(blockEntityData.copyNbt(), list, client.world.getRegistryManager());
-                            for (int i = 0; i < 27; i++) {
-                                ITEMS[i] = list.get(i);
-                            }
-                        }
-                    }
-
-                    client.setScreen(new PeekScreen(new ShulkerBoxScreenHandler(0, client.player.getInventory(), new SimpleInventory(ITEMS)), client.player.getInventory(), focusedSlot.getStack().getName(), ((BlockItem) focusedSlot.getStack().getItem()).getBlock()));
-                    cir.setReturnValue(true);
-                }
+    private void kura$clickPreview(MouseButtonEvent event, boolean doubleClick, CallbackInfoReturnable<Boolean> info) {
+        if (!ToolTips.INSTANCE.isEnabled() || minecraft.player == null) return;
+        if (event.button() == InputConstants.MOUSE_BUTTON_MIDDLE && hoveredSlot != null && getMenu().getCarried().isEmpty()
+                && ToolTips.INSTANCE.getMiddleClickOpen().getValue()) {
+            ItemStack stack = hoveredSlot.getItem();
+            if (stack.getItem() instanceof BlockItem block && ToolTips.INSTANCE.hasItems(stack)) {
+                ItemStack[] items = ToolTips.INSTANCE.previewItems(stack, minecraft.level).toArray(ItemStack[]::new);
+                var inventory = minecraft.player.getInventory();
+                minecraft.gui.setScreen(new PeekScreen(new ShulkerBoxMenu(0, inventory, new SimpleContainer(items)), inventory, stack.getHoverName(), block.getBlock()));
+                info.setReturnValue(true);
+                return;
             }
-            if (!ToolTips.INSTANCE.getShulkerRegear().getValue()) return;
-            for (Render2DEngine.Rectangle rect : clickableRects.keySet()) {
-                if (rect.contains(mouseX, mouseY)) {
-                    if (client.interactionManager != null && client.player != null) {
-                        client.interactionManager.clickSlot(client.player.currentScreenHandler.syncId, clickableRects.get(rect), 0, SlotActionType.PICKUP, client.player);
-                    }
-                }
-            }
-        } catch (Exception ignored) {
+        }
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT || !ToolTips.INSTANCE.getShulkerRegear().getValue()
+                || minecraft.gameMode == null || minecraft.player.containerMenu != getMenu()) return;
+        for (var entry : kura$clickableSlots.entrySet()) {
+            if (!entry.getKey().contains(event.x(), event.y())) continue;
+            minecraft.gameMode.handleContainerInput(getMenu().containerId, entry.getValue(), 0, ContainerInput.PICKUP, minecraft.player);
+            info.setReturnValue(true);
+            return;
         }
     }
-
 }

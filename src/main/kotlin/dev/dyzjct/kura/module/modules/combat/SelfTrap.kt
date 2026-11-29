@@ -1,27 +1,20 @@
 package dev.dyzjct.kura.module.modules.combat
 
+import dev.dyzjct.kura.util.world.placeBlock
 import dev.dyzjct.kura.util.concurrent.runSafe
-import dev.dyzjct.kura.util.entity.EntityUtils.spoofSneak
-import dev.dyzjct.kura.util.inventory.slot.firstItem
-import dev.dyzjct.kura.util.inventory.slot.hotbarSlots
 import dev.dyzjct.kura.util.world.isPlaceable
 import dev.dyzjct.kura.manager.EntityManager
-import dev.dyzjct.kura.manager.HotbarManager.spoofHotbar
-import dev.dyzjct.kura.manager.RotationManager.addRotations
+import dev.dyzjct.kura.manager.HotbarManager.findItemSlot
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.util.time.TickTimer
 import dev.dyzjct.kura.util.time.TimerUtils
-import dev.dyzjct.kura.util.extension.fastPos
-import net.minecraft.entity.decoration.EndCrystalEntity
-import net.minecraft.item.Items
-import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket
-import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket
-import net.minecraft.util.Hand
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Box
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal
+import net.minecraft.world.item.Items
+import net.minecraft.world.InteractionHand
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.AABB
 
-object SelfTrap : Module(name = "SelfTrap", "自动裹自己", category = Category.COMBAT) {
+object SelfTrap : Module(name = "SelfTrap", category = Category.COMBAT) {
 
     private var placeDelay = isetting("PlaceDelay", 10, 0, 1000)
     private var rotate = bsetting("Rotate", false)
@@ -30,7 +23,7 @@ object SelfTrap : Module(name = "SelfTrap", "自动裹自己", category = Catego
 
     override fun onEnable() {
         runSafe {
-            if (player.hotbarSlots.firstItem(Items.OBSIDIAN) == null) {
+            if (findItemSlot(Items.OBSIDIAN) == null) {
                 disable()
                 return
             }
@@ -40,30 +33,25 @@ object SelfTrap : Module(name = "SelfTrap", "自动裹自己", category = Catego
 
     init {
         onMotion {
-            player.hotbarSlots.firstItem(Items.OBSIDIAN)?.let { obs ->
+            findItemSlot(Items.OBSIDIAN)?.let {
                 if (placeTimer.tickAndReset(placeDelay.value)) {
                     for (offset in offsetsDefault) {
-                        val pos = player.blockPos.add(offset)
+                        val pos = player.blockPosition().offset(offset)
                         if (!world.isPlaceable(pos)) continue
-                        if (rotate.value) addRotations(pos.toCenterPos(), prio = true)
                         var breakCrystal = false
                         if (attackTimer.passedMs(50L)) {
                             for (entity in EntityManager.entity) {
-                                if (breakCrystal && entity is EndCrystalEntity) continue
+                                if (breakCrystal && entity is EndCrystal) continue
                                 if (!entity.isAlive) continue
-                                if (!entity.boundingBox.intersects(Box(pos))) continue
-                                if (entity !is EndCrystalEntity) continue
-                                connection.sendPacket(PlayerInteractEntityC2SPacket.attack(entity, false))
-                                connection.sendPacket(HandSwingC2SPacket(Hand.MAIN_HAND))
+                                if (!entity.boundingBox.intersects(AABB(pos))) continue
+                                if (entity !is EndCrystal) continue
+                                playerController.attack(player, entity)
+                                player.swing(InteractionHand.MAIN_HAND, player.mainHandItem.attackAnimation, false)
                                 breakCrystal = true
                                 attackTimer.reset()
                             }
                         }
-                        player.spoofSneak {
-                            spoofHotbar(obs) {
-                                connection.sendPacket(fastPos(pos))
-                            }
-                        }
+                        placeBlock(pos, Items.OBSIDIAN, airPlace = true, rotate = rotate.value)
                     }
                 }
             }

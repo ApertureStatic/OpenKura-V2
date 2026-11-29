@@ -1,14 +1,14 @@
 package dev.dyzjct.kura.mixin.gui;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import dev.dyzjct.kura.Kura;
 import dev.dyzjct.kura.event.events.render.Render2DEvent;
 import dev.dyzjct.kura.module.ModuleManager;
 import dev.dyzjct.kura.module.modules.client.GameAnimation;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.hud.InGameHud;
-import net.minecraft.client.render.RenderTickCounter;
+import dev.dyzjct.kura.system.render.graphic.Render2DEngine;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.Hud;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -17,39 +17,49 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(InGameHud.class)
+@Mixin(Hud.class)
 public abstract class MixinInGameHud {
     @Shadow
     @Final
-    private MinecraftClient client;
+    private Minecraft minecraft;
 
-    @Inject(method = "render", at = @At("TAIL"))
-    private void onRender(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
-        if (client.options.hudHidden) return;
-        context.draw();
+    @Shadow
+    public abstract boolean isHidden();
+
+    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    private void onExtractRenderState(GuiGraphicsExtractor context, DeltaTracker deltaTracker, CallbackInfo ci) {
+        if (isHidden()) return;
         Kura.Companion.setOnDrawInGameHUD(true);
-        client.getProfiler().push("KuraRender2D");
-        context.getMatrices().push();
+        context.pose().pushMatrix();
         try {
-            Render2DEvent event = new Render2DEvent(context, context.getScaledWindowWidth(), context.getScaledWindowHeight(), tickCounter.getTickDelta(true));
-            event.post();
-            ModuleManager.INSTANCE.onRenderHUD(context);
-            context.draw();
+            Render2DEvent event = new Render2DEvent(
+                context,
+                context.guiWidth(),
+                context.guiHeight(),
+                deltaTracker.getGameTimeDeltaPartialTick(true)
+            );
+            Render2DEngine.INSTANCE.extract(context, () -> {
+                event.post();
+                ModuleManager.INSTANCE.onRenderHUD(context);
+            });
         } finally {
-            context.getMatrices().pop();
-            RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.enableCull();
-            RenderSystem.disableBlend();
-            client.getProfiler().pop();
+            context.pose().popMatrix();
             Kura.Companion.setOnDrawInGameHUD(false);
         }
     }
 
-    @ModifyArg(method = "renderHotbar", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/DrawContext;drawGuiTexture(Lnet/minecraft/util/Identifier;IIII)V", ordinal = 1), index = 1)
+    @ModifyArg(
+        method = "extractItemHotbar",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V",
+            ordinal = 1
+        ),
+        index = 2
+    )
     private int animateHotbarSelection(int x) {
         if (GameAnimation.INSTANCE.isEnabled() && GameAnimation.INSTANCE.getHotbar().getValue()) {
-            return client.getWindow().getScaledWidth() / 2 - 92 + (int) GameAnimation.INSTANCE.updateHotbar();
+            return minecraft.getWindow().getGuiScaledWidth() / 2 - 92 + (int) GameAnimation.INSTANCE.updateHotbar();
         }
         return x;
     }

@@ -1,140 +1,171 @@
 package dev.dyzjct.kura.module.modules.movement
 
-import dev.dyzjct.kura.util.concurrent.runSafe
-import dev.dyzjct.kura.util.entity.EntityUtils
-import dev.dyzjct.kura.util.world.hole.SurroundUtils
-import dev.dyzjct.kura.util.world.hole.SurroundUtils.betterPosition
-import dev.dyzjct.kura.util.world.hole.SurroundUtils.checkHole
-import dev.dyzjct.kura.util.math.BlockPosUtil
-import dev.dyzjct.kura.util.math.VectorUtils
-import dev.dyzjct.kura.util.math.distanceToCenter
-import dev.dyzjct.kura.util.math.vector.Vec2f
 import dev.dyzjct.kura.Kura
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
+import dev.dyzjct.kura.event.eventbus.StageType
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.event.events.player.PlayerMotionEvent
 import dev.dyzjct.kura.event.events.player.PlayerMoveEvent
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import dev.dyzjct.kura.module.ModuleManager
-import dev.dyzjct.kura.util.time.TickTimer
-import dev.dyzjct.kura.util.time.TimerUtils
-import dev.dyzjct.kura.util.extension.toRadian
+import dev.dyzjct.kura.util.concurrent.runSafe
+import dev.dyzjct.kura.util.entity.EntityUtils
 import dev.dyzjct.kura.util.math.RandomUtil
-import net.minecraft.entity.Entity
-import net.minecraft.entity.LivingEntity
-import net.minecraft.entity.effect.StatusEffects
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket
-import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket
-import net.minecraft.util.math.Vec3d
-import kotlin.math.*
+import dev.dyzjct.kura.util.time.TimerUtils
+import dev.dyzjct.kura.util.world.hole.HoleSnapPathfinder
+import dev.dyzjct.kura.util.world.hole.HoleSnapPathfinder.HolePath
+import dev.dyzjct.kura.util.world.hole.HoleSnapPathfinder.TargetHole
+import dev.dyzjct.kura.util.world.hole.HoleSnapPathfinder.Waypoint
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.MoverType
+import net.minecraft.world.effect.MobEffects
+import net.minecraft.world.entity.player.Player
+import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 
 object HoleSnap :
     Module(name = "HoleSnap", description = "Move to the hole.", category = Category.MOVEMENT) {
     private var range = isetting("Range", 5, 1, 50)
     private var timerVal = fsetting("TimerVal", 3.4f, 1f, 4f)
     private var timeoutTicks = isetting("TimeOutTicks", 60, 0, 1000)
+    private var doubleHoles = bsetting("DoubleHoles", true)
+    private var jumpOnLand = bsetting("JumpOnLand", true)
     private var tp = bsetting("TP", false)
     private var toggleStep = bsetting("EnableStep", true)
     private var disableStrafe = bsetting("DisableSpeed", false)
     private var antiAim = bsetting("AntiAim", true)
+
     private var packetListReset = TimerUtils()
-    private var holePos: Vec3d? = null
+    private var holePos: Vec3? = null
+    private var currentPath: HolePath? = null
+    private var waypointIndex = 0
+    private var segmentStart: Vec3 = Vec3.ZERO
     private var timerBypassing = false
+    val isSnapping get() = isEnabled && timerBypassing && holePos != null
+
     private var normalLookPos = 0
     private var rotationMode = 1
     private var enabledTicks = 0
     private var stuckTicks = 0
+    private var repathCooldown = 0
     private var lastPitch = 0f
     private var lastYaw = 0f
     private var normalPos = 0
-    private var ranTicks = 0
-    private val Entity.motionSpeed get() = hypot(velocity.x, velocity.z)
-    private val PlayerEntity.isFlying: Boolean
+    private var wasOnGround = false
+    private var lastPosX = 0.0
+    private var lastPosZ = 0.0
+    private var enabledStepBySnap = false
+    private var enabledBlinkBySnap = false
+
+    private val Entity.motionSpeed get() = hypot(deltaMovement.x, deltaMovement.z)
+    private val Player.isFlying: Boolean
         get() = this.isFallFlying || this.abilities.flying
 
     override fun onEnable() {
         runSafe {
-            lastYaw = player.yaw
-            lastPitch = player.pitch
-            if (tp.value && Blink.isDisabled) Blink.enable()
+            lastYaw = player.yRot
+            lastPitch = player.xRot
+            wasOnGround = player.onGround()
+            lastPosX = player.x
+            lastPosZ = player.z
+            currentPath = null
+            holePos = null
+            waypointIndex = 0
+            stuckTicks = 0
+            enabledTicks = 0
+            repathCooldown = 0
+            enabledStepBySnap = false
+            enabledBlinkBySnap = false
+            if (toggleStep.value && Step.isDisabled) {
+                Step.enable()
+                enabledStepBySnap = true
+            }
+            if (tp.value && Blink.isDisabled) {
+                Blink.enable()
+                enabledBlinkBySnap = true
+            }
         }
     }
 
     override fun onDisable() {
         holePos = null
+        currentPath = null
+        waypointIndex = 0
         stuckTicks = 0
-        ranTicks = 0
         enabledTicks = 0
+        repathCooldown = 0
+        wasOnGround = false
         rotationMode = 1
         timerBypassing = false
         packetListReset.reset()
         Kura.TICK_TIMER = 1.0f
-        if (toggleStep.value && Step.isEnabled) {
-            ModuleManager.getModuleByClass(Step::class.java).disable()
+        if (toggleStep.value && enabledStepBySnap && Step.isEnabled) {
+            Step.disable()
         }
-        if (tp.value && Blink.isEnabled) Blink.disable()
+        enabledStepBySnap = false
+        if (tp.value && enabledBlinkBySnap && Blink.isEnabled) {
+            Blink.disable()
+        }
+        enabledBlinkBySnap = false
     }
 
     init {
         onPacketReceive { event ->
-            if (event.packet is PlayerPositionLookS2CPacket) {
+            if (event.packet is ClientboundPlayerPositionPacket) {
                 disable()
             }
         }
 
         onPacketSend { event ->
-            if (event.packet is PlayerInteractBlockC2SPacket && rotationMode == 1) {
+            if (event.packet is ServerboundUseItemOnPacket && rotationMode == 1) {
                 normalPos++
                 if (normalPos > 20) {
-                    rotationMode = if (normalLookPos > 20) {
-                        3
-                    } else {
-                        2
-                    }
+                    rotationMode = if (normalLookPos > 20) 3 else 2
                 }
-            } else if (event.packet is PlayerInteractBlockC2SPacket && rotationMode == 2) {
+            } else if (event.packet is ServerboundUseItemOnPacket && rotationMode == 2) {
                 normalLookPos++
                 if (normalLookPos > 20) {
-                    rotationMode = if (normalPos > 20) {
-                        3
-                    } else {
-                        1
-                    }
+                    rotationMode = if (normalPos > 20) 3 else 1
                 }
             }
         }
 
-        safeEventListener<PlayerMotionEvent> {
+        safeEventListener<PlayerMotionEvent> { event ->
+            if (event.stageType != StageType.START) return@safeEventListener
+
             if (packetListReset.passed(1000)) {
                 normalPos = 0
                 normalLookPos = 0
-                lastYaw = player.yaw
-                lastPitch = player.pitch
+                lastYaw = player.yRot
+                lastPitch = player.xRot
                 packetListReset.reset()
             }
             if (timerBypassing && antiAim.value) {
                 when (rotationMode) {
                     1 -> {
-                        //Pos
-                        if (EntityUtils.isMoving()) {
-                            it.setRotation(lastYaw, lastPitch)
+                        if (EntityUtils.isMoving() || player.motionSpeed > 0.01) {
+                            event.setRotation(lastYaw, lastPitch)
                         }
                     }
 
                     2 -> {
-                        //PosLook
-                        it.setRotation(
-                            lastYaw + RandomUtil.nextFloat(1f, 3f), lastPitch + RandomUtil.nextFloat(1f, 5f)
+                        event.setRotation(
+                            lastYaw + RandomUtil.nextFloat(1f, 3f),
+                            lastPitch + RandomUtil.nextFloat(1f, 5f)
                         )
                     }
 
                     3 -> {
-                        //Mixed
-                        it.setRotation(lastYaw, lastPitch)
-                        it.setRotation(
-                            lastYaw + RandomUtil.nextFloat(1f, 3f), lastPitch + RandomUtil.nextFloat(1f, 5f)
+                        event.setRotation(
+                            lastYaw + RandomUtil.nextFloat(1f, 3f),
+                            lastPitch + RandomUtil.nextFloat(1f, 5f)
                         )
                     }
                 }
@@ -142,120 +173,313 @@ object HoleSnap :
         }
 
         safeEventListener<PlayerMoveEvent> { event ->
-            if (++enabledTicks > timeoutTicks.value) {
+            if (event.type != MoverType.SELF) return@safeEventListener
+
+            if (timeoutTicks.value > 0 && ++enabledTicks > timeoutTicks.value) {
                 disable()
                 return@safeEventListener
             }
 
-            if (!player.isAlive || player.isFlying) return@safeEventListener
+            if (!player.isAlive || player.isFlying) {
+                resetSnapState()
+                return@safeEventListener
+            }
 
-            val currentSpeed = player.motionSpeed
+            val justLanded = !wasOnGround && player.onGround()
+            wasOnGround = player.onGround()
 
-            if (shouldDisable(currentSpeed)) {
-                timerBypassing = false
+            // Finish immediately if already arrived at our active target hole
+            currentPath?.let { existing ->
+                if (isAtTarget(existing.target)) {
+                    stopHorizontal(event)
+                    disable()
+                    return@safeEventListener
+                }
+            }
+
+            val path = resolvePath(justLanded)
+            if (path == null) {
+                val standingHole = HoleSnapPathfinder.findHoleAt(world, player.position(), doubleHoles.value)
+                if (standingHole != null && isAtTarget(standingHole)) {
+                    stopHorizontal(event)
+                    disable()
+                    return@safeEventListener
+                }
+                resetSnapState()
+                return@safeEventListener
+            }
+
+            if (isAtTarget(path.target)) {
+                stopHorizontal(event)
                 disable()
                 return@safeEventListener
             }
-            getHole()?.let {
-                Kura.TICK_TIMER = timerVal.value
-                if (Speed.isEnabled && disableStrafe.value) {
-                    Speed.disable()
-                }
-                if (Step.isDisabled) {
-                    Step.enable()
-                }
-                if (!player.isCentered(it)) {
-                    timerBypassing = true
-                    val playerPos = player.pos
-                    val targetPos = Vec3d(it.x, player.y, it.z)
 
-                    val yawRad = getRotationTo(playerPos, targetPos).x.toRadian()
-                    val dist = hypot(targetPos.x - playerPos.x, targetPos.z - playerPos.z)
-                    val baseSpeed = player.applySpeedPotionEffects(0.2873)
-                    val speed = if (player.onGround) baseSpeed else max(currentSpeed + 0.02, baseSpeed)
-                    val cappedSpeed = min(speed, dist)
+            advanceWaypoints(path)
+            val waypoint = path.waypoints[waypointIndex]
 
-                    event.vec.x = -sin(yawRad) * cappedSpeed
-                    event.vec.z = cos(yawRad) * cappedSpeed
+            Kura.TICK_TIMER = timerVal.value
+            if (Speed.isEnabled && disableStrafe.value) {
+                Speed.disable()
+            }
+            if (toggleStep.value && Step.isDisabled) {
+                Step.enable()
+                enabledStepBySnap = true
+            }
 
-                    if (player.horizontalCollision) stuckTicks++
-                    else stuckTicks = 0
+            val targetPos = waypoint.pos
+            val dx = targetPos.x - player.x
+            val dz = targetPos.z - player.z
+            val distXZ = hypot(dx, dz)
+            val dy = targetPos.y - player.y
+
+            val actualSpeed = hypot(player.x - lastPosX, player.z - lastPosZ)
+            lastPosX = player.x
+            lastPosZ = player.z
+
+            val insideTargetFloor = isInsideHoleFloor(path.target)
+            val stepEnabled = Step.isEnabled && (toggleStep.value || !enabledStepBySnap)
+            val needsStepOnlyClimb = dy > 1.25 && stepEnabled && Step.effectiveStepHeight >= dy
+            val canJumpNow = player.onGround()
+                && !player.isInWater
+                && !player.isInLava
+                && !insideTargetFloor
+                && !needsStepOnlyClimb
+                && hasJumpHeadroom(waypoint)
+
+            val shouldJump = canJumpNow && (
+                (jumpOnLand.value && justLanded)
+                    || waypoint.isGapJump
+                    || (dy > 0.6 && (!stepEnabled || player.horizontalCollision || player.maxUpStep().toDouble() < dy))
+                    || (player.horizontalCollision && distXZ > 0.2)
+                )
+
+            if (shouldJump) {
+                val jumpY = player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.JUMP_STRENGTH)
+                player.setDeltaMovement(player.deltaMovement.x, jumpY, player.deltaMovement.z)
+                event.vec.y = jumpY
+                wasOnGround = false
+                stuckTicks = 0
+            }
+
+            timerBypassing = true
+            if (distXZ > 0.005) {
+                val baseSpeed = player.applySpeedPotionEffects(0.2873)
+                val airSpeed = max(max(player.motionSpeed, actualSpeed) + 0.02, baseSpeed)
+                val moveSpeed = if (player.onGround() && !shouldJump) baseSpeed else airSpeed
+                val cappedSpeed = min(moveSpeed, distXZ)
+
+                val dirX = dx / distXZ
+                val dirZ = dz / distXZ
+                event.vec.x = dirX * cappedSpeed
+                event.vec.z = dirZ * cappedSpeed
+                player.setDeltaMovement(event.vec.x, player.deltaMovement.y, event.vec.z)
+            } else {
+                event.vec.x = 0.0
+                event.vec.z = 0.0
+                player.setDeltaMovement(0.0, player.deltaMovement.y, 0.0)
+            }
+            event.cancelled = true
+
+            // Only count stuck ticks when not rising from a jump
+            val risingFromJump = !player.onGround() && player.deltaMovement.y > 0.0
+            if (player.horizontalCollision && actualSpeed < 0.05 && !shouldJump && !risingFromJump) {
+                stuckTicks++
+                if (stuckTicks == 3 || stuckTicks == 7) {
+                    currentPath = null
+                    repathCooldown = 0
                 }
+                if (stuckTicks > 12) {
+                    disable()
+                    return@safeEventListener
+                }
+            } else if (actualSpeed >= 0.05 || shouldJump) {
+                stuckTicks = 0
             }
         }
     }
 
+    private fun SafeClientEvent.resolvePath(justLanded: Boolean): HolePath? {
+        if (repathCooldown > 0) repathCooldown--
+
+        val existing = currentPath
+        if (existing != null) {
+            val holeValid = HoleSnapPathfinder.isHoleValid(world, existing.target, doubleHoles.value)
+            val pathClear = holeValid && HoleSnapPathfinder.isPathStillClear(world, existing, waypointIndex)
+            val drifted = !pathClear || hasDriftedOffPath(existing, justLanded)
+
+            if (!drifted) {
+                holePos = existing.target.center
+                return existing
+            }
+        }
+
+        if (existing == null && repathCooldown > 0 && !justLanded) {
+            return null
+        }
+
+        val maxClimbHeight = if (toggleStep.value || Step.isEnabled) {
+            max(1.25, Step.effectiveStepHeight)
+        } else {
+            1.25
+        }
+
+        val newPath = HoleSnapPathfinder.findBestPath(
+            world = world,
+            startPos = player.position(),
+            playerOnGround = player.onGround(),
+            playerVelY = player.deltaMovement.y,
+            range = range.value,
+            includeDouble = doubleHoles.value,
+            maxClimbHeight = maxClimbHeight
+        )
+
+        currentPath = newPath
+        waypointIndex = 0
+        segmentStart = player.position()
+        holePos = newPath?.target?.center
+        repathCooldown = if (newPath == null) 5 else 2
+        return newPath
+    }
+
+    private fun SafeClientEvent.hasDriftedOffPath(path: HolePath, justLanded: Boolean): Boolean {
+        if (waypointIndex >= path.waypoints.size) return true
+        val wp = path.waypoints[waypointIndex]
+
+        // Vertical drift check (fell below path or knocked far above)
+        val minExpectedY = min(segmentStart.y, wp.pos.y)
+        val maxExpectedY = max(segmentStart.y, wp.pos.y)
+        if (player.y < minExpectedY - 0.85 || player.y > maxExpectedY + 1.8) {
+            return true
+        }
+
+        // Perpendicular distance to current XZ segment
+        val perpDist = distanceToSegmentXZ(player.x, player.z, segmentStart.x, segmentStart.z, wp.pos.x, wp.pos.z)
+        val maxDrift = if (justLanded) 0.65 else 1.1
+        return perpDist > maxDrift
+    }
+
+    private fun SafeClientEvent.advanceWaypoints(path: HolePath) {
+        while (waypointIndex < path.waypoints.lastIndex) {
+            val wp = path.waypoints[waypointIndex]
+            val distXZ = hypot(wp.pos.x - player.x, wp.pos.z - player.z)
+
+            val reached = when {
+                wp.isClimb -> distXZ < 0.35 && player.y >= wp.pos.y - 0.15
+                wp.isDrop -> distXZ < 0.25 && player.y <= wp.pos.y + 0.35
+                wp.isGapJump -> distXZ < 0.35 && player.y >= wp.pos.y - 0.2 && player.y <= wp.pos.y + 0.6
+                else -> abs(wp.pos.x - player.x) < 0.2 && abs(wp.pos.z - player.z) < 0.2 && abs(player.y - wp.pos.y) < 0.65
+            }
+
+            if (reached) {
+                segmentStart = wp.pos
+                waypointIndex++
+                continue
+            }
+
+            // If player already landed directly on/near the next waypoint, skip ahead cleanly
+            val nextWp = path.waypoints[waypointIndex + 1]
+            val nextDistXZ = hypot(nextWp.pos.x - player.x, nextWp.pos.z - player.z)
+            if (nextDistXZ < 0.25 && abs(player.y - nextWp.pos.y) < 0.35) {
+                segmentStart = player.position()
+                waypointIndex++
+                continue
+            }
+
+            break
+        }
+    }
+
+    private fun SafeClientEvent.hasJumpHeadroom(waypoint: Waypoint): Boolean {
+        val abovePlayer = AABB(
+            player.x - 0.29,
+            player.y + 1.8,
+            player.z - 0.29,
+            player.x + 0.29,
+            player.y + 2.35,
+            player.z + 0.29
+        )
+        if (world.getBlockCollisions(null, abovePlayer).iterator().hasNext()) {
+            return false
+        }
+
+        // Avoid bonking into a 2-block-tall doorway lintel immediately ahead when walking flat
+        val distXZ = hypot(waypoint.pos.x - player.x, waypoint.pos.z - player.z)
+        if (waypoint.pos.y <= player.y + 0.2 && distXZ in 0.2..1.4) {
+            val stepX = player.x + (waypoint.pos.x - player.x) / distXZ * min(distXZ, 0.75)
+            val stepZ = player.z + (waypoint.pos.z - player.z) / distXZ * min(distXZ, 0.75)
+            val aheadHead = AABB(
+                stepX - 0.28,
+                player.y + 1.8,
+                stepZ - 0.28,
+                stepX + 0.28,
+                player.y + 2.35,
+                stepZ + 0.28
+            )
+            if (world.getBlockCollisions(null, aheadHead).iterator().hasNext()) {
+                return false
+            }
+        }
+
+        return true
+    }
+
+    private fun SafeClientEvent.isAtTarget(target: TargetHole): Boolean {
+        return player.onGround()
+            && abs(player.y - target.center.y) < 0.2
+            && abs(player.x - target.center.x) < 0.18
+            && abs(player.z - target.center.z) < 0.18
+    }
+
+    private fun SafeClientEvent.isInsideHoleFloor(target: TargetHole): Boolean {
+        val box = target.boundingBox
+        return abs(player.y - target.center.y) < 0.25
+            && player.x >= box.minX + 0.15
+            && player.x <= box.maxX - 0.15
+            && player.z >= box.minZ + 0.15
+            && player.z <= box.maxZ - 0.15
+    }
+
+    private fun SafeClientEvent.stopHorizontal(event: PlayerMoveEvent) {
+        event.vec.x = 0.0
+        event.vec.z = 0.0
+        player.setDeltaMovement(0.0, player.deltaMovement.y, 0.0)
+        event.cancelled = true
+        resetSnapState()
+    }
+
+    private fun resetSnapState() {
+        timerBypassing = false
+        holePos = null
+        Kura.TICK_TIMER = 1.0f
+    }
+
+    private fun distanceToSegmentXZ(
+        px: Double,
+        pz: Double,
+        ax: Double,
+        az: Double,
+        bx: Double,
+        bz: Double
+    ): Double {
+        val vx = bx - ax
+        val vz = bz - az
+        val lenSq = vx * vx + vz * vz
+        if (lenSq < 1e-6) return hypot(px - ax, pz - az)
+        val t = (((px - ax) * vx + (pz - az) * vz) / lenSq).coerceIn(0.0, 1.0)
+        val cx = ax + t * vx
+        val cz = az + t * vz
+        return hypot(px - cx, pz - cz)
+    }
+
     private fun LivingEntity.applySpeedPotionEffects(speed: Double): Double {
-        return this.getStatusEffect(StatusEffects.SPEED)?.let {
+        return this.getEffect(MobEffects.SPEED)?.let {
             speed * this.speedEffectMultiplier
         } ?: speed
     }
 
     private val LivingEntity.speedEffectMultiplier: Double
-        get() = this.getStatusEffect(StatusEffects.SPEED)?.let {
+        get() = this.getEffect(MobEffects.SPEED)?.let {
             1.0 + (it.amplifier + 1.0) * 0.2
         } ?: 1.0
-
-    private fun getRotationTo(posFrom: Vec3d, posTo: Vec3d): Vec2f {
-        return getRotationFromVec(posTo.subtract(posFrom))
-    }
-
-    private fun getRotationFromVec(vec: Vec3d): Vec2f {
-        val xz = hypot(vec.x, vec.z)
-        val yaw = normalizeAngle(Math.toDegrees(atan2(vec.z, vec.x)) - 90.0)
-        val pitch = normalizeAngle(Math.toDegrees(-atan2(vec.y, xz)))
-        return Vec2f(yaw.toFloat(), pitch.toFloat())
-    }
-
-    private fun normalizeAngle(angleIn: Double): Double {
-        var angle = angleIn
-        angle %= 360.0
-        if (angle >= 180.0) {
-            angle -= 360.0
-        }
-        if (angle < -180.0) {
-            angle += 360.0
-        }
-        return angle
-    }
-
-    private fun SafeClientEvent.shouldDisable(currentSpeed: Double) =
-        holePos?.let { player.y < it.y } ?: false || stuckTicks > 5 && currentSpeed < 0.1 || currentSpeed < 0.01 && getHole()?.let {
-            player.isCentered(it)
-        } == true || (checkHole(player) != SurroundUtils.HoleType.NONE)
-
-    private fun PlayerEntity.isCentered(center: Vec3d): Boolean {
-        return this.isCentered(center.x + 0.5, center.z + 0.5)
-    }
-
-    private fun PlayerEntity.isCentered(x: Double, z: Double): Boolean {
-        return abs(this.x - x) < 0.2 && abs(this.z - z) < 0.2
-    }
-
-    private fun SafeClientEvent.getHole() =
-        if (player.age % 10 == 0 && player.betterPosition != holePos) findHole()
-        else holePos ?: findHole()
-
-    private fun SafeClientEvent.findHole(): Vec3d? {
-        var closestHole = Pair(69.69, Vec3d.ZERO)
-        val playerPos = player.betterPosition
-        val ceilRange = range.value
-        BlockPosUtil
-        val posList = VectorUtils.getBlockPosInSphere(playerPos.toCenterPos(), ceilRange.toFloat())
-
-        for (posXZ in posList) {
-            val dist = player.distanceToCenter(posXZ)
-            if (dist > range.value || dist > closestHole.first) continue
-
-            for (posY in 0..5) {
-                val pos = posXZ.add(0, -posY, 0)
-                if (!world.isAir(pos.up())) break
-                if (checkHole(pos) == SurroundUtils.HoleType.NONE) continue
-                closestHole = dist to pos.toCenterPos()
-            }
-        }
-
-        return if (closestHole.second != Vec3d.ZERO) closestHole.second.also { holePos = it }
-        else null
-    }
 }

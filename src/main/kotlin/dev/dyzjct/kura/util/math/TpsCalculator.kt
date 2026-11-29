@@ -6,7 +6,7 @@ import dev.dyzjct.kura.event.eventbus.AlwaysListening
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.event.eventbus.listener
 import dev.dyzjct.kura.util.system.CircularArray
-import net.minecraft.network.packet.s2c.play.WorldTimeUpdateS2CPacket
+import net.minecraft.network.protocol.game.ClientboundSetTimePacket
 
 object TpsCalculator : AlwaysListening {
     private val tickRates = CircularArray(120, 20.0f)
@@ -23,7 +23,7 @@ object TpsCalculator : AlwaysListening {
 
     init {
         listener<PacketEvents.Receive> {
-            if (it.packet !is WorldTimeUpdateS2CPacket) return@listener
+            if (it.packet !is ClientboundSetTimePacket) return@listener
 
             if (timeLastTimeUpdate != -1L) {
                 val timeElapsed = (System.nanoTime() - timeLastTimeUpdate) / 1E9
@@ -42,20 +42,7 @@ object TpsCalculator : AlwaysListening {
         // Compatibility method with legacy LagCompensator
     }
 
-    fun SafeClientEvent.globalInfoPingValue(): Int {
-        connection.playerList?.let { playerList ->
-            for (players in playerList) {
-                players?.let { entry ->
-                    entry.profile?.let { profile ->
-                        if (profile.id == player.uuid) {
-                            return entry.latency
-                        }
-                    }
-                }
-            }
-        }
-        return -1
-    }
+    fun SafeClientEvent.globalInfoPingValue(): Int = connection.getPlayerInfo(player.uuid)?.latency ?: -1
 
     private fun reset() {
         tickRates.clear()

@@ -1,86 +1,74 @@
 package dev.dyzjct.kura.util.combat
 
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
+import dev.dyzjct.kura.manager.EnemyBehaviorManager
 import dev.dyzjct.kura.manager.FriendManager
-import dev.dyzjct.kura.module.modules.crystal.CrystalHelper.canMove
 import dev.dyzjct.kura.util.extension.sq
 import dev.dyzjct.kura.util.math.distanceSqToCenter
-import net.minecraft.entity.Entity
-import net.minecraft.entity.mob.MobEntity
-import net.minecraft.entity.passive.AnimalEntity
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Box
-import net.minecraft.util.math.Vec3d
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.Mob
+import net.minecraft.world.entity.animal.Animal
+import net.minecraft.world.entity.player.Player
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
 
-fun SafeClientEvent.getTarget(range: Double): PlayerEntity? {
-    for (ent in world.entities.filter {
-        player.distanceSqToCenter(it.blockPos) <= range.sq && it.isAlive && it is PlayerEntity && it != player && !FriendManager.isFriend(
-            it
-        )
-    }.sortedBy { player.distanceSqToCenter(it.blockPos) }) {
-        if (ent !is PlayerEntity) continue
-        return ent
-    }
-    return null
-}
+/** Live, loaded player that is safe to treat as an opponent. */
+fun SafeClientEvent.isValidCombatTarget(entity: Player): Boolean =
+    entity !== player && entity.id != player.id && entity.uuid != player.uuid &&
+        entity.isAlive && !entity.isRemoved && !entity.isSpectator &&
+        entity.level() === world && !FriendManager.isTeammate(entity)
+
+/** Same as [isValidCombatTarget], with a distance check measured to the entity. */
+fun SafeClientEvent.isValidCombatTarget(entity: Player, rangeSq: Double): Boolean =
+    isValidCombatTarget(entity) && player.distanceToSqr(entity) <= rangeSq
+
+private fun SafeClientEvent.isLiveEntity(entity: Entity): Boolean =
+    entity.isAlive && !entity.isRemoved && entity.level() === world
+
+fun SafeClientEvent.getTarget(range: Double): Player? =
+    world.entitiesForRendering().asSequence()
+        .filterIsInstance<Player>()
+        .filter { isValidCombatTarget(it) && player.distanceSqToCenter(it.blockPosition()) <= range.sq }
+        .minByOrNull { player.distanceSqToCenter(it.blockPosition()) }
 
 fun SafeClientEvent.getEntityTarget(
     range: Double,
     mob: Boolean = true,
     ani: Boolean = true
-): Entity? {
-    for (ent in world.entities.filter {
-        player.distanceSqToCenter(it.blockPos) <= range.sq && it.isAlive && (it !is PlayerEntity || it != player && !FriendManager.isFriend(
-            it
-        ))
-    }.sortedBy { player.distanceSqToCenter(it.blockPos) }) {
-        if (ent is PlayerEntity || (mob && ent is MobEntity) || (ani && ent is AnimalEntity)) return ent
-    }
-    return null
-}
+): Entity? =
+    world.entitiesForRendering().asSequence()
+        .filter { isLiveEntity(it) && player.distanceSqToCenter(it.blockPosition()) <= range.sq }
+        .filter { it !is Player || isValidCombatTarget(it) }
+        .sortedBy { player.distanceSqToCenter(it.blockPosition()) }
+        .firstOrNull { it is Player || (mob && it is Mob) || (ani && it is Animal) }
 
 fun SafeClientEvent.getInfiniteTarget(
     min: Double,
     max: Double,
     mob: Boolean = true,
     ani: Boolean = true
-): Entity? {
-    for (ent in world.entities.filter {
-        player.distanceSqToCenter(it.blockPos) <= max.sq && player.distanceSqToCenter(it.blockPos) > min.sq && it.isAlive && (it !is PlayerEntity || it != player && !FriendManager.isFriend(
-            it
-        ))
-    }.sortedBy { player.distanceSqToCenter(it.blockPos) }) {
-        if (ent is PlayerEntity || (mob && ent is MobEntity) || (ani && ent is AnimalEntity)) return ent
-    }
-    return null
-}
+): Entity? =
+    world.entitiesForRendering().asSequence()
+        .filter {
+            isLiveEntity(it) && player.distanceSqToCenter(it.blockPosition()) <= max.sq &&
+                player.distanceSqToCenter(it.blockPosition()) > min.sq
+        }
+        .filter { it !is Player || isValidCombatTarget(it) }
+        .sortedBy { player.distanceSqToCenter(it.blockPosition()) }
+        .firstOrNull { it is Player || (mob && it is Mob) || (ani && it is Animal) }
 
-fun SafeClientEvent.getPredictedTarget(entity: PlayerEntity, ticks: Int): TargetInfo {
-    val motionX = (entity.x - entity.lastRenderX).coerceIn(-0.6, 0.6)
-    val motionY = (entity.y - entity.lastRenderY).coerceIn(-0.5, 0.5)
-    val motionZ = (entity.z - entity.lastRenderZ).coerceIn(-0.6, 0.6)
-
-    val entityBox = entity.boundingBox
-    var targetBox = entityBox
-
-    for (tick in 0..ticks) {
-        targetBox =
-            canMove(targetBox, motionX, motionY, motionZ) ?: canMove(targetBox, motionX, 0.0, motionZ) ?: canMove(
-                targetBox, 0.0, motionY, 0.0
-            ) ?: break
-    }
-
-    val offsetX = targetBox.minX - entityBox.minX
-    val offsetY = targetBox.minY - entityBox.minY
-    val offsetZ = targetBox.minZ - entityBox.minZ
-    val motion = Vec3d(offsetX, offsetY, offsetZ)
+fun SafeClientEvent.getPredictedTarget(entity: Player, ticks: Int): TargetInfo {
+    val pos = entity.position()
+    val predictedPos = if (ticks > 0) EnemyBehaviorManager.predictPos(entity, ticks) else pos
+    val motion = predictedPos.subtract(pos)
+    val targetBox = entity.boundingBox.move(motion)
 
     return TargetInfo(
-        entity, entity.pos.add(motion), targetBox, entity.blockPos
+        entity, predictedPos, targetBox, entity.blockPosition()
     )
 }
 
 data class TargetInfo(
-    val entity: PlayerEntity, val pos: Vec3d, val box: Box, val blockPos: BlockPos
+    val entity: Player, val pos: Vec3, val box: AABB, val blockPos: BlockPos
 )

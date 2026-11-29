@@ -2,14 +2,14 @@ package dev.dyzjct.kura.util.world.hole
 
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.util.extension.fastFloor
-import net.minecraft.block.Block
-import net.minecraft.block.Blocks
-import net.minecraft.entity.Entity
-import net.minecraft.util.math.BlockPos
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.entity.Entity
+import net.minecraft.core.BlockPos
 
 object SurroundUtils {
-    val Entity.betterPosition get() = BlockPos(this.blockPos.x, (this.blockPos.y + 0.25).fastFloor(), this.blockPos.z)
-    val Entity.flooredPosition get() = BlockPos(blockPos.x, blockPos.y, blockPos.z)
+    val Entity.betterPosition get() = BlockPos(this.blockPosition().x, (this.blockPosition().y + 0.25).fastFloor(), this.blockPosition().z)
+    val Entity.flooredPosition get() = BlockPos(blockPosition().x, blockPosition().y, blockPosition().z)
 
     private val surroundOffset = arrayOf(
         BlockPos(0, -1, 0), // down
@@ -24,15 +24,15 @@ object SurroundUtils {
 
     fun SafeClientEvent.checkHole(pos: BlockPos): HoleType {
         // Must be a 1 * 3 * 1 empty space
-        if (!world.isAir(pos) || !world.isAir(pos.up()) || !world.isAir(
-                pos.up().up()
+        if (!world.isEmptyBlock(pos) || !world.isEmptyBlock(pos.above()) || !world.isEmptyBlock(
+                pos.above().above()
             )
         ) return HoleType.NONE
 
         var type = HoleType.BEDROCK
 
         for (offset in surroundOffset) {
-            val block = world.getBlockState(pos.add(offset)).block
+            val block = world.getBlockState(pos.offset(offset)).block
 
             if (!checkBlock(block)) {
                 type = HoleType.NONE

@@ -2,8 +2,8 @@ package dev.dyzjct.kura.util.inventory
 
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.util.inventory.InvUtils.clickSlot
-import net.minecraft.screen.slot.Slot
-import net.minecraft.screen.slot.SlotActionType
+import net.minecraft.world.inventory.Slot
+import net.minecraft.world.inventory.ContainerInput
 
 object InstantFuture : StepFuture {
     override fun timeout(timeout: Long): Boolean {
@@ -18,7 +18,7 @@ class Click(
     private val windowID: Int,
     private val slot: Slot,
     private val mouseButton: Int,
-    private val type: SlotActionType
+    private val type: ContainerInput
 ) : Step {
     override fun run(event: SafeClientEvent): ClickFuture {
         val id = event.clickSlot(windowID, slot, mouseButton, type)

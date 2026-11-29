@@ -2,17 +2,10 @@ package dev.dyzjct.kura.util.inventory
 
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.util.concurrent.runSafe
-import net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen
-import net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen.CreativeScreenHandler
-import net.minecraft.entity.mob.SkeletonHorseEntity
-import net.minecraft.entity.mob.ZombieHorseEntity
-import net.minecraft.entity.passive.AbstractDonkeyEntity
-import net.minecraft.entity.passive.AbstractHorseEntity
-import net.minecraft.entity.passive.HorseEntity
-import net.minecraft.entity.passive.LlamaEntity
-import net.minecraft.item.ItemGroups
-import net.minecraft.registry.Registries
-import net.minecraft.screen.*
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen.ItemPickerMenu
+import net.minecraft.world.item.CreativeModeTab
+import net.minecraft.world.inventory.*
 
 object SlotUtils {
     const val HOTBAR_START = 0
@@ -25,28 +18,28 @@ object SlotUtils {
 
     fun indexToId(i: Int): Int {
         return runSafe {
-            val handler: ScreenHandler = player.currentScreenHandler
-            if (handler is PlayerScreenHandler) return survivalInventory(i)
-            if (handler is CreativeScreenHandler) return creativeInventory(i)
-            if (handler is GenericContainerScreenHandler) return genericContainer(i, handler.rows)
-            if (handler is CraftingScreenHandler) return craftingTable(i)
-            if (handler is FurnaceScreenHandler) return furnace(i)
-            if (handler is BlastFurnaceScreenHandler) return furnace(i)
-            if (handler is SmokerScreenHandler) return furnace(i)
-            if (handler is Generic3x3ContainerScreenHandler) return generic3x3(i)
-            if (handler is EnchantmentScreenHandler) return enchantmentTable(i)
-            if (handler is BrewingStandScreenHandler) return brewingStand(i)
-            if (handler is MerchantScreenHandler) return villager(i)
-            if (handler is BeaconScreenHandler) return beacon(i)
-            if (handler is AnvilScreenHandler) return anvil(i)
-            if (handler is HopperScreenHandler) return hopper(i)
-            if (handler is ShulkerBoxScreenHandler) return genericContainer(i, 3)
-            if (handler is HorseScreenHandler) return horse(handler, i)
-            if (handler is CartographyTableScreenHandler) return cartographyTable(i)
-            if (handler is GrindstoneScreenHandler) return grindstone(i)
-            if (handler is LecternScreenHandler) return lectern()
-            if (handler is LoomScreenHandler) return loom(i)
-            return if (handler is StonecutterScreenHandler) stonecutter(i) else -1
+            val handler: AbstractContainerMenu = player.containerMenu
+            if (handler is InventoryMenu) return survivalInventory(i)
+            if (handler is ItemPickerMenu) return creativeInventory(i)
+            if (handler is ChestMenu) return genericContainer(i, handler.rowCount)
+            if (handler is CraftingMenu) return craftingTable(i)
+            if (handler is FurnaceMenu) return furnace(i)
+            if (handler is BlastFurnaceMenu) return furnace(i)
+            if (handler is SmokerMenu) return furnace(i)
+            if (handler is DispenserMenu) return generic3x3(i)
+            if (handler is EnchantmentMenu) return enchantmentTable(i)
+            if (handler is BrewingStandMenu) return brewingStand(i)
+            if (handler is MerchantMenu) return villager(i)
+            if (handler is BeaconMenu) return beacon(i)
+            if (handler is AnvilMenu) return anvil(i)
+            if (handler is HopperMenu) return hopper(i)
+            if (handler is ShulkerBoxMenu) return genericContainer(i, 3)
+            if (handler is HorseInventoryMenu) return handler.slots.firstOrNull { it.container === player.inventory && it.containerSlot == i }?.index ?: -1
+            if (handler is CartographyTableMenu) return cartographyTable(i)
+            if (handler is GrindstoneMenu) return grindstone(i)
+            if (handler is LecternMenu) return lectern()
+            if (handler is LoomMenu) return loom(i)
+            return if (handler is StonecutterMenu) stonecutter(i) else -1
         } ?: -1
     }
 
@@ -57,7 +50,7 @@ object SlotUtils {
 
     private fun SafeClientEvent.creativeInventory(i: Int): Int {
         return try {
-            if (mc.currentScreen !is CreativeInventoryScreen || CreativeInventoryScreen.selectedTab != Registries.ITEM_GROUP[ItemGroups.INVENTORY]) -1 else survivalInventory(
+            if (mc.gui.screen() !is CreativeModeInventoryScreen || CreativeModeInventoryScreen.selectedTab?.type != CreativeModeTab.Type.INVENTORY) -1 else survivalInventory(
                 i
             )
         } catch (e: Exception) {
@@ -113,23 +106,6 @@ object SlotUtils {
     private fun hopper(i: Int): Int {
         if (isHotbar(i)) return 32 + i
         return if (isMain(i)) 5 + (i - 9) else -1
-    }
-
-    private fun horse(handler: ScreenHandler, i: Int): Int {
-        val entity: AbstractHorseEntity = (handler as HorseScreenHandler).entity
-        if (entity is LlamaEntity) {
-            val strength: Int = entity.strength
-            if (isHotbar(i)) return 2 + 3 * strength + 28 + i
-            if (isMain(i)) return 2 + 3 * strength + 1 + (i - 9)
-        } else if (entity is HorseEntity || entity is SkeletonHorseEntity || entity is ZombieHorseEntity) {
-            if (isHotbar(i)) return 29 + i
-            if (isMain(i)) return 2 + (i - 9)
-        } else if (entity is AbstractDonkeyEntity) {
-            val chest: Boolean = entity.hasChest()
-            if (isHotbar(i)) return (if (chest) 44 else 29) + i
-            if (isMain(i)) return (if (chest) 17 else 2) + (i - 9)
-        }
-        return -1
     }
 
     private fun cartographyTable(i: Int): Int {

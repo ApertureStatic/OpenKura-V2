@@ -5,20 +5,20 @@ import dev.dyzjct.kura.manager.EntityManager
 import dev.dyzjct.kura.module.modules.crystal.CrystalHelper.setAndAdd
 import dev.dyzjct.kura.util.extension.fastFloor
 import dev.dyzjct.kura.util.extension.sq
-import net.minecraft.block.BlockState
-import net.minecraft.block.Blocks
-import net.minecraft.entity.Entity
-import net.minecraft.entity.LivingEntity
-import net.minecraft.entity.decoration.EndCrystalEntity
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Box
-import net.minecraft.util.math.Vec3d
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
 import java.util.function.Predicate
 import kotlin.math.abs
 
 object CrystalUtils {
-    val EndCrystalEntity.blockPos: BlockPos
-        get() = BlockPos(this.pos.x.fastFloor(), this.pos.y.fastFloor() - 1, this.pos.z.fastFloor())
+    val EndCrystal.blockPos: BlockPos
+        get() = BlockPos(this.position().x.fastFloor(), this.position().y.fastFloor() - 1, this.position().z.fastFloor())
 
     fun getSphere(loc: BlockPos, r: Double, h: Double, hollow: Boolean, sphere: Boolean, yOffset: Int): List<BlockPos> {
         val circleblocks: MutableList<BlockPos> = ArrayList()
@@ -46,7 +46,7 @@ object CrystalUtils {
         return circleblocks
     }
 
-    fun getSphereVec(loc: Vec3d, r: Double, h: Double, hollow: Boolean, sphere: Boolean, yOffset: Int): List<BlockPos> {
+    fun getSphereVec(loc: Vec3, r: Double, h: Double, hollow: Boolean, sphere: Boolean, yOffset: Int): List<BlockPos> {
         val circleblocks: MutableList<BlockPos> = ArrayList()
         val cx = loc.x.fastFloor()
         val cy = loc.y.fastFloor()
@@ -73,14 +73,14 @@ object CrystalUtils {
     }
 
     private val mutableBlockPos = ThreadLocal.withInitial {
-        BlockPos.Mutable()
+        BlockPos.MutableBlockPos()
     }
 
     /** Checks colliding with blocks and given entity */
     fun SafeClientEvent.canPlaceCrystal(pos: BlockPos): Boolean {
         var entity: Entity? = null
-        for (target in world.entities) {
-            if (target is EndCrystalEntity) continue
+        for (target in world.entitiesForRendering()) {
+            if (target is EndCrystal) continue
             entity = target
         }
         return canPlaceCrystalOn(pos) && (entity == null || !getCrystalPlacingBB(pos).intersects(entity.boundingBox)) && hasValidSpaceForCrystal(
@@ -108,54 +108,54 @@ object CrystalUtils {
                     pos, 0, 1, 0
                 )
             )
-        ) && isValidMaterial(world.getBlockState(mutableBlockPos.add(0, 1, 0)))
+        ) && isValidMaterial(world.getBlockState(mutableBlockPos.offset(0, 1, 0)))
     }
 
     fun isValidMaterial(blockState: BlockState): Boolean {
-        return !blockState.isLiquid && blockState.isReplaceable
+        return !blockState.liquid() && blockState.canBeReplaced()
     }
 
-    fun getCrystalPlacingBB(pos: BlockPos): Box {
+    fun getCrystalPlacingBB(pos: BlockPos): AABB {
         return getCrystalPlacingBB(pos.x, pos.y, pos.z)
     }
 
-    fun getCrystalPlacingBB(x: Int, y: Int, z: Int): Box {
-        return Box(
+    fun getCrystalPlacingBB(x: Int, y: Int, z: Int): AABB {
+        return AABB(
             x + 0.001, y + 1.0, z + 0.001, x + 0.999, y + 3.0, z + 0.999
         )
     }
 
-    fun getCrystalPlacingBB(pos: Vec3d): Box {
+    fun getCrystalPlacingBB(pos: Vec3): AABB {
         return getCrystalPlacingBB(pos.x, pos.y, pos.z)
     }
 
-    fun getCrystalPlacingBB(x: Double, y: Double, z: Double): Box {
-        return Box(
+    fun getCrystalPlacingBB(x: Double, y: Double, z: Double): AABB {
+        return AABB(
             x - 0.499, y, z - 0.499, x + 0.499, y + 2.0, z + 0.499
         )
     }
 
-    fun getCrystalBB(pos: BlockPos): Box {
+    fun getCrystalBB(pos: BlockPos): AABB {
         return getCrystalBB(pos.x, pos.y, pos.z)
     }
 
-    fun getCrystalBB(x: Int, y: Int, z: Int): Box {
-        return Box(
+    fun getCrystalBB(x: Int, y: Int, z: Int): AABB {
+        return AABB(
             x - 0.5, y + 1.0, z - 0.5, x + 1.5, y + 3.0, z + 1.5
         )
     }
 
-    fun getCrystalBB(pos: Vec3d): Box {
+    fun getCrystalBB(pos: Vec3): AABB {
         return getCrystalBB(pos.x, pos.y, pos.z)
     }
 
-    fun getCrystalBB(x: Double, y: Double, z: Double): Box {
-        return Box(
+    fun getCrystalBB(x: Double, y: Double, z: Double): AABB {
+        return AABB(
             x - 1.0, y, z - 1.0, x + 1.0, y + 2.0, z + 1.0
         )
     }
 
-    fun crystalPlaceBoxIntersectsCrystalBox(placePos: BlockPos, crystalPos: Vec3d): Boolean {
+    fun crystalPlaceBoxIntersectsCrystalBox(placePos: BlockPos, crystalPos: Vec3): Boolean {
         return crystalPlaceBoxIntersectsCrystalBox(placePos, crystalPos.x, crystalPos.y, crystalPos.z)
     }
 
@@ -163,7 +163,7 @@ object CrystalUtils {
         return crystalPlaceBoxIntersectsCrystalBox(placePos, crystal.x, crystal.y, crystal.z)
     }
 
-    fun crystalPlaceBoxIntersectsCrystalBox(placePos: BlockPos, crystal: EndCrystalEntity): Boolean {
+    fun crystalPlaceBoxIntersectsCrystalBox(placePos: BlockPos, crystal: EndCrystal): Boolean {
         return crystalPlaceBoxIntersectsCrystalBox(placePos, crystal.x, crystal.y, crystal.z)
     }
 
@@ -175,7 +175,7 @@ object CrystalUtils {
         ) && (crystalZ.fastFloor() - placePos.z).withIn(-1, 1)
     }
 
-    fun placeBoxIntersectsCrystalBox(placePos: BlockPos, crystal: EndCrystalEntity): Boolean {
+    fun placeBoxIntersectsCrystalBox(placePos: BlockPos, crystal: EndCrystal): Boolean {
         return placeBoxIntersectsCrystalBox(placePos, crystal.x, crystal.y, crystal.z)
     }
 
@@ -193,11 +193,11 @@ object CrystalUtils {
         )
     }
 
-    fun crystalIntersects(crystal1: BlockPos, crystal2: Vec3d): Boolean {
+    fun crystalIntersects(crystal1: BlockPos, crystal2: Vec3): Boolean {
         return crystalIntersects(crystal1.x, crystal1.y, crystal1.z, crystal2.x, crystal2.y, crystal2.z)
     }
 
-    fun crystalIntersects(crystal1: Vec3d, crystal2: BlockPos): Boolean {
+    fun crystalIntersects(crystal1: Vec3, crystal2: BlockPos): Boolean {
         return crystalIntersects(crystal2.x, crystal2.y, crystal2.z, crystal1.x, crystal1.y, crystal1.z)
     }
 
@@ -207,7 +207,7 @@ object CrystalUtils {
         return abs(crystal2Y - crystal1Y) < 2 && abs(crystal2X - crystal1X) < 2 && abs(crystal2Z - crystal1Z) < 2
     }
 
-    fun crystalIntersects(crystal1: EndCrystalEntity, crystal2: BlockPos): Boolean {
+    fun crystalIntersects(crystal1: EndCrystal, crystal2: BlockPos): Boolean {
         return crystalIntersects(crystal2.x, crystal2.y, crystal2.z, crystal1.x, crystal1.y, crystal1.z)
     }
 
@@ -217,7 +217,7 @@ object CrystalUtils {
         return abs(crystal2Y - (crystal1Y + 1)) < 2.0 && abs(crystal2X - (crystal1X + 0.5)) < 2.0 && abs(crystal2Z - (crystal1Z + 0.5)) < 2.0
     }
 
-    fun crystalIntersects(crystal1: Vec3d, crystal2: Vec3d): Boolean {
+    fun crystalIntersects(crystal1: Vec3, crystal2: Vec3): Boolean {
         return crystalIntersects(crystal1.x, crystal1.y, crystal1.z, crystal2.x, crystal2.y, crystal2.z)
     }
 
@@ -251,5 +251,5 @@ object CrystalUtils {
     }
 
     @Suppress("NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS", "DEPRECATION")
-    fun isResistant(blockState: BlockState) = !blockState.isLiquid && blockState.block.blastResistance >= 600
+    fun isResistant(blockState: BlockState) = !blockState.liquid() && blockState.block.explosionResistance >= 600
 }

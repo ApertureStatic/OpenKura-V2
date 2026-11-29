@@ -1,5 +1,6 @@
 package dev.dyzjct.kura.manager
 
+import dev.dyzjct.kura.util.math.toVec3dCenter
 import dev.dyzjct.kura.event.events.PacketEvents
 import dev.dyzjct.kura.event.events.player.PlayerMotionEvent
 import dev.dyzjct.kura.event.eventbus.AlwaysListening
@@ -7,10 +8,10 @@ import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.util.concurrent.runSafe
 import dev.dyzjct.kura.util.math.vector.Vec2f
 import dev.dyzjct.kura.util.player.RotationUtils.getRotationToVec2f
-import net.minecraft.block.Blocks
-import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Vec3d
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.Vec3
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -25,7 +26,7 @@ object RotationManager : AlwaysListening {
         safeEventListener<PlayerMotionEvent>(Int.MAX_VALUE) { event ->
             lastRotationYaw = null
             if (stop) return@safeEventListener
-            val block = world.getBlockState(player.blockPos).block
+            val block = world.getBlockState(player.blockPosition()).block
             rotationMap.entries.sortedBy { it.value }.forEach { (rotation, _) ->
                 event.setRotation(rotation.x, rotation.y)
                 lastRotationYaw = rotation.x
@@ -39,10 +40,10 @@ object RotationManager : AlwaysListening {
 
         safeEventListener<PacketEvents.Send>(Int.MAX_VALUE) { event ->
             if (stop) return@safeEventListener
-            val packet = event.packet as? PlayerMoveC2SPacket ?: return@safeEventListener
+            val packet = event.packet as? ServerboundMovePlayerPacket ?: return@safeEventListener
             spoofMap.forEach { rotation ->
-                packet.yaw = rotation.x
-                packet.pitch = rotation.y
+                packet.yRot = rotation.x
+                packet.xRot = rotation.y
                 spoofMap.remove(rotation)
                 rotationMap.remove(rotation)
             }
@@ -55,6 +56,36 @@ object RotationManager : AlwaysListening {
 
     fun startRotation() {
         stop = false
+    }
+
+    fun <T> withoutRotation(action: () -> T): T {
+        val wasStopped = stop
+        stop = true
+        return try {
+            action()
+        } finally {
+            stop = wasStopped
+        }
+    }
+
+    fun rotateImmediately(yaw: Float, pitch: Float) {
+        runSafe {
+            val wasStopped = stop
+            stop = true
+            try {
+                connection.send(ServerboundMovePlayerPacket.Rot(yaw, pitch, player.onGround(), player.horizontalCollision))
+                lastRotationYaw = yaw
+            } finally {
+                stop = wasStopped
+            }
+        }
+    }
+
+    fun rotateImmediately(pos: Vec3) {
+        runSafe {
+            val rotation = getRotationToVec2f(pos)
+            rotateImmediately(rotation.x, rotation.y)
+        }
     }
 
     @JvmStatic
@@ -70,12 +101,12 @@ object RotationManager : AlwaysListening {
     @JvmStatic
     fun addRotations(blockPos: BlockPos, prio: Boolean = false, side: Boolean = false) {
         runSafe {
-            rotationMap[getRotationToVec2f(blockPos.toCenterPos(), side)] = prio
+            rotationMap[getRotationToVec2f(blockPos.toVec3dCenter(), side)] = prio
         }
     }
 
     @JvmStatic
-    fun addRotations(vec3d: Vec3d, prio: Boolean = false, side: Boolean = false) {
+    fun addRotations(vec3d: Vec3, prio: Boolean = false, side: Boolean = false) {
         runSafe {
             rotationMap[getRotationToVec2f(vec3d, side)] = prio
         }

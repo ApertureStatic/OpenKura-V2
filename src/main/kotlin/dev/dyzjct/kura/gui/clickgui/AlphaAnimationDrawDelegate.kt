@@ -1,12 +1,13 @@
 package dev.dyzjct.kura.gui.clickgui
 
-import dev.dyzjct.kura.system.render.graphic.Render2DEngine
-import dev.dyzjct.kura.system.render.newfont.FontRenderers
 import dev.dyzjct.kura.gui.clickgui.render.DrawDelegate
 import dev.dyzjct.kura.module.modules.client.ClickGui
 import dev.dyzjct.kura.module.modules.client.UiSetting
+import dev.dyzjct.kura.system.render.graphic.Render2DEngine
+import dev.dyzjct.kura.system.render.m3.M3Shapes
+import dev.dyzjct.kura.system.render.newfont.FontRenderers
 import dev.dyzjct.kura.util.animation.Easing
-import net.minecraft.client.util.math.MatrixStack
+import org.joml.Matrix3x2fStack
 import java.awt.Color
 
 class AlphaAnimationDrawDelegate : DrawDelegate {
@@ -19,49 +20,36 @@ class AlphaAnimationDrawDelegate : DrawDelegate {
     val isAnimationFinished
         get() = startTime + UiSetting.animationLength < System.currentTimeMillis()
 
-    override val textHeight: Float = FontRenderers.lexend.fontHeight
+    override val textHeight: Float
+        get() = FontRenderers.ui.fontHeight
 
     fun resetAnimation() {
         startTime = System.currentTimeMillis()
     }
 
+    val currentAlphaFactor: Float
+        get() = (if (isReverse) (1f - alphaPercent) else alphaPercent).coerceIn(0f, 1f)
+
     private fun calculateColorAlpha(color: Color): Color {
-        return Color(
-            color.red,
-            color.green,
-            color.blue,
-            (color.alpha * if (isReverse) (1f - alphaPercent) else alphaPercent).toInt()
-        )
+        val factor = currentAlphaFactor
+        val alpha = (color.alpha * factor).toInt().coerceIn(0, 255)
+        return Color(color.red, color.green, color.blue, alpha)
     }
 
     override fun drawRoundRect(
-        matrixStack: MatrixStack, x: Float, y: Float, width: Float, height: Float, radius: Float, color: Color
+        matrixStack: Matrix3x2fStack, x: Float, y: Float, width: Float, height: Float, radius: Float, color: Color
     ) {
-        Render2DEngine.drawRound(
-            matrixStack, x, y, width, height, radius, calculateColorAlpha(color)
-        )
+        M3Shapes.drawRoundedRect(matrixStack, x, y, width, height, radius, calculateColorAlpha(color))
     }
 
     override fun drawOutlineRect(
-        matrixStack: MatrixStack, x: Float, y: Float, width: Float, height: Float, lineWidth: Float, color: Color
+        matrixStack: Matrix3x2fStack, x: Float, y: Float, width: Float, height: Float, lineWidth: Float, color: Color
     ) {
-        val calculatedColor = calculateColorAlpha(color)
-        Render2DEngine.renderRectLine(
-            matrixStack,
-            x,
-            y,
-            width + 0.5f,
-            height,
-            lineWidth,
-            calculatedColor.rgb,
-            calculatedColor.rgb,
-            calculatedColor.rgb,
-            calculatedColor.rgb
-        )
+        M3Shapes.drawRoundedOutline(matrixStack, x, y, width, height, 0f, lineWidth, calculateColorAlpha(color))
     }
 
     override fun drawOutlineRoundRect(
-        matrixStack: MatrixStack,
+        matrixStack: Matrix3x2fStack,
         x: Float,
         y: Float,
         width: Float,
@@ -71,62 +59,31 @@ class AlphaAnimationDrawDelegate : DrawDelegate {
         lineWidth: Float,
         color: Color
     ) {
+        M3Shapes.drawRoundedOutline(
+            matrixStack, x, y, width, height, radius, lineWidth, calculateColorAlpha(color), sample.toInt().coerceIn(8, 20)
+        )
+    }
+
+    override fun drawReact(matrixStack: Matrix3x2fStack, x: Float, y: Float, width: Float, height: Float, color: Color) {
+        Render2DEngine.drawRect(matrixStack, x, y, width, height, calculateColorAlpha(color))
+    }
+
+    override fun drawText(matrixStack: Matrix3x2fStack, text: String, x: Float, y: Float, color: Color) {
         val calculatedColor = calculateColorAlpha(color)
-        Render2DEngine.renderRectRoundLine(
+        val yOffset = 3f
+        FontRenderers.ui.drawString(
             matrixStack,
+            text,
             x,
-            y,
-            width + 0.5f,
-            height,
-            lineWidth,
-            radius,
-            sample,
-            calculatedColor.rgb,
-            calculatedColor.rgb,
-            calculatedColor.rgb,
-            calculatedColor.rgb
+            y + yOffset,
+            calculatedColor.red / 255f,
+            calculatedColor.green / 255f,
+            calculatedColor.blue / 255f,
+            calculatedColor.alpha / 255f
         )
-    }
-
-    override fun drawReact(matrixStack: MatrixStack, x: Float, y: Float, width: Float, height: Float, color: Color) {
-        Render2DEngine.drawRect(
-            matrixStack, x, y, width, height, calculateColorAlpha(color)
-        )
-    }
-
-    override fun drawText(matrixStack: MatrixStack, text: String, x: Float, y: Float, color: Color) {
-        val calculatedColor = calculateColorAlpha(color)
-        if (ClickGui.chinese.value) {
-            FontRenderers.cn.drawString(
-                matrixStack,
-                text,
-                x,
-                y + 4,
-                calculatedColor.red / 255f,
-                calculatedColor.green / 255f,
-                calculatedColor.blue / 255f,
-                calculatedColor.alpha / 255f
-            )
-
-        } else {
-            FontRenderers.lexend.drawString(
-                matrixStack,
-                text,
-                x,
-                y + 3,
-                calculatedColor.red / 255f,
-                calculatedColor.green / 255f,
-                calculatedColor.blue / 255f,
-                calculatedColor.alpha / 255f
-            )
-        }
     }
 
     override fun getStringWidth(text: String): Float {
-        return if (ClickGui.chinese.value) {
-            FontRenderers.cn
-        } else {
-            FontRenderers.lexend
-        }.getStringWidth(text)
+        return FontRenderers.ui.getStringWidth(text)
     }
 }

@@ -2,8 +2,8 @@ package dev.dyzjct.kura.util.concurrent
 
 import dev.dyzjct.kura.Kura
 import kotlinx.coroutines.*
-import net.minecraft.client.MinecraftClient
-import net.minecraft.util.crash.CrashReport
+import net.minecraft.client.Minecraft
+import net.minecraft.CrashReport
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import kotlin.math.max
@@ -67,14 +67,14 @@ object BackgroundScope : CoroutineScope by CoroutineScope(backgroundContext) {
 // Contexts
 private val defaultContext =
     CoroutineName("<Kura> Default") + Dispatchers.Default + CoroutineExceptionHandler { _, throwable ->
-        MinecraftClient.getInstance().setCrashReportSupplier(CrashReport.create(throwable, "<Kura> Default Scope"))
+        Minecraft.getInstance().delayCrash(CrashReport.forThrowable(throwable, "<Kura> Default Scope"))
     }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 private val concurrentContext = CoroutineName("<Kura> Concurrent") + Dispatchers.Default.limitedParallelism(
     max(Runtime.getRuntime().availableProcessors() / 2, 1)
 ) + CoroutineExceptionHandler { _, throwable ->
-    MinecraftClient.getInstance().setCrashReportSupplier(CrashReport.create(throwable, "<Kura> Concurrent Scope"))
+    Minecraft.getInstance().delayCrash(CrashReport.forThrowable(throwable, "<Kura> Concurrent Scope"))
 }
 
 suspend inline fun delay(timeMillis: Int) {
@@ -89,7 +89,7 @@ private val backgroundPool =
 
 private val backgroundContext =
     CoroutineName("<Kura> Background") + backgroundPool.asCoroutineDispatcher() + CoroutineExceptionHandler { _, throwable ->
-        MinecraftClient.getInstance().setCrashReportSupplier(CrashReport.create(throwable, "<Kura> Background Scope"))
+        Minecraft.getInstance().delayCrash(CrashReport.forThrowable(throwable, "<Kura> Background Scope"))
     }
 
 inline val Job?.isActiveOrFalse get() = this?.isActive ?: false

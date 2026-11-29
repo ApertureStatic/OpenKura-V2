@@ -1,17 +1,13 @@
 package dev.dyzjct.kura.util.player
 
+import dev.dyzjct.kura.manager.HotbarManager.syncSelected
 import dev.dyzjct.kura.util.concurrent.runSafe
-import net.minecraft.client.network.ClientPlayerInteractionManager
-import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket
+import net.minecraft.client.multiplayer.MultiPlayerGameMode
 
-fun ClientPlayerInteractionManager.updateController() {
+fun MultiPlayerGameMode.updateController() {
     runSafe {
         runCatching {
-            val i = player.inventory.selectedSlot
-            if (i != lastSelectedSlot) {
-                lastSelectedSlot = i
-                connection.sendPacket(UpdateSelectedSlotC2SPacket(lastSelectedSlot))
-            }
+            syncSelected()
         }
     }
 }

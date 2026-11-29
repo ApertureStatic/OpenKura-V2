@@ -1,12 +1,12 @@
 package dev.dyzjct.kura.util.animation
 
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Box
-import net.minecraft.util.math.Vec3d
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
 
-class DeconstructiveVec3d : Vec3d {
+class DeconstructiveVec3d : Vec3 {
     constructor(xIn: Double, yIn: Double, zIn: Double) : super(xIn, yIn, zIn)
-    constructor(vec3d: Vec3d) : super(vec3d.x, vec3d.y, vec3d.z)
+    constructor(vec3d: Vec3) : super(vec3d.x, vec3d.y, vec3d.z)
 
     operator fun component1(): Double = this.x
     operator fun component2(): Double = this.y
@@ -15,12 +15,12 @@ class DeconstructiveVec3d : Vec3d {
 
 class BlockEasingRender(pos: BlockPos, movingLength: Float, fadingLength: Float) {
 
-    constructor(movingLength: Float, fadingLength: Float) : this(BlockPos.ORIGIN, movingLength, fadingLength)
+    constructor(movingLength: Float, fadingLength: Float) : this(BlockPos.ZERO, movingLength, fadingLength)
 
     private var lastPos: BlockPos
     private var newPos: BlockPos
-    private val offset: Vec3d
-        get() = Vec3d(
+    private val offset: Vec3
+        get() = Vec3(
             (newPos.x - lastPos.x).toDouble(),
             (newPos.y - lastPos.y).toDouble(),
             (newPos.z - lastPos.z).toDouble()
@@ -67,15 +67,15 @@ class BlockEasingRender(pos: BlockPos, movingLength: Float, fadingLength: Float)
         animationSizeReverse = AnimationFlag(Easing.IN_QUINT, newLength)
     }
 
-    fun getFullUpdate(): Box {
+    fun getFullUpdate(): AABB {
         return getFullUpdate(false)
     }
 
-    fun getFullUpdate(reverse: Boolean): Box {
+    fun getFullUpdate(reverse: Boolean): AABB {
         val (x, y, z) = DeconstructiveVec3d(getUpdate())
         size = if (!reverse) animationSize.getAndUpdate(if (isEnded) 0f else 50f)
             .toDouble() else animationSizeReverse.getAndUpdate(if (isEnded) 0f else 50f).toDouble()
-        val axisAlignedBB = Box(
+        val axisAlignedBB = AABB(
             x,
             y,
             z,
@@ -86,7 +86,7 @@ class BlockEasingRender(pos: BlockPos, movingLength: Float, fadingLength: Float)
         val centerX = axisAlignedBB.minX + (axisAlignedBB.maxX - axisAlignedBB.minX) / 2
         val centerY = axisAlignedBB.minY + (axisAlignedBB.maxY - axisAlignedBB.minY) / 2
         val centerZ = axisAlignedBB.minZ + (axisAlignedBB.maxZ - axisAlignedBB.minZ) / 2
-        return Box(
+        return AABB(
             centerX + size / 100,
             centerY + size / 100,
             centerZ + size / 100,
@@ -96,8 +96,8 @@ class BlockEasingRender(pos: BlockPos, movingLength: Float, fadingLength: Float)
         )
     }
 
-    fun getUpdate(): Vec3d {
-        return Vec3d(
+    fun getUpdate(): Vec3 {
+        return Vec3(
             animationX.getAndUpdate(offset.x.toFloat() + lastPos.x).toDouble(),
             animationY.getAndUpdate(offset.y.toFloat() + lastPos.y).toDouble(),
             animationZ.getAndUpdate(offset.z.toFloat() + lastPos.z).toDouble()

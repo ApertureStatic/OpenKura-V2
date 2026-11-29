@@ -1,7 +1,26 @@
+import java.nio.file.Files
+
 plugins {
     java
-    kotlin("jvm") version "2.0.0"
-    id("fabric-loom") version "1.7-SNAPSHOT"
+    kotlin("jvm") version "2.3.0"
+    id("net.fabricmc.fabric-loom") version "1.19-SNAPSHOT"
+}
+
+val kuraVersion = Regex("""const val VERSION\s*=\s*"[vV]?([^"]+)"""")
+    .find(file("src/main/kotlin/dev/dyzjct/kura/Kura.kt").readText())
+    ?.groupValues?.get(1)
+    ?: error("Unable to read VERSION from Kura.kt")
+
+version = "V$kuraVersion"
+
+base {
+    archivesName.set("OpenKura")
+}
+
+allprojects {
+    providers.gradleProperty("kuraBuildRoot").orNull?.let { directory ->
+        layout.buildDirectory.set(rootProject.file(directory).resolve(name))
+    }
 }
 
 repositories {
@@ -9,20 +28,17 @@ repositories {
     mavenCentral()
 }
 
-val library by configurations.creating {
-    configurations.implementation.get().extendsFrom(this)
-}
+val library = configurations.create("library")
+configurations.implementation.get().extendsFrom(library)
 
 dependencies {
     minecraft("com.mojang:minecraft:${property("minecraft_version")}")
-    mappings("net.fabricmc:yarn:${property("yarn_mappings")}:v2")
 
-    modImplementation("net.fabricmc:fabric-loader:${property("loader_version")}")
-    modImplementation("net.fabricmc.fabric-api:fabric-api:${property("fabric_version")}")
-    modImplementation("net.fabricmc.fabric-api:fabric-renderer-indigo:${property("fabric_version")}")
+    implementation("net.fabricmc:fabric-loader:${property("loader_version")}")
+    implementation("net.fabricmc.fabric-api:fabric-api:${property("fabric_version")}")
 
     library(kotlin("stdlib"))
-    library("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0")
+    library("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.1")
 }
 
 loom {
@@ -30,18 +46,28 @@ loom {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
+    sourceSets.named("main") {
+        kotlin.exclude(
+            "**/AutoDupe.kt", "**/Clip.kt",
+            "**/HitboxDesync.kt", "**/DisablerManager.kt",
+            "**/AntiHunger.kt"
+        )
+    }
 }
 
 tasks {
     compileJava {
         options.encoding = "UTF-8"
-        options.release.set(21)
+        options.release.set(25)
     }
 
     compileKotlin {
-        kotlinOptions {
-            freeCompilerArgs = listOf(
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25)
+            languageVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_3)
+            apiVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_3)
+            freeCompilerArgs.addAll(
                 "-opt-in=kotlin.RequiresOptIn",
                 "-opt-in=kotlin.contracts.ExperimentalContracts",
                 "-Xlambdas=indy",
@@ -50,22 +76,20 @@ tasks {
                 "-Xno-source-debug-extension"
             )
         }
-        compilerOptions {
-            languageVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_0)
-            apiVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_0)
-        }
     }
 
     processResources {
         inputs.property("version", project.version)
         filesMatching("fabric.mod.json") {
-            expand(getProperties())
-            expand(mutableMapOf("version" to project.version))
+            expand("version" to project.version)
         }
     }
 
     jar {
         duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+        doFirst {
+            Files.deleteIfExists(archiveFile.get().asFile.toPath())
+        }
 
         from(
             library.map {
@@ -77,27 +101,6 @@ tasks {
             }
         )
 
-        exclude("META-INF/*.RSA", "META-INF/*.DSA", "META-INF/*.SF")
+        exclude("META-INF/*.RSA", "META-INF/*.DSA", "META-INF/*.SF", "**/* *.class", "**/* *.json")
     }
-
-    fun registerAutoBuildTask(name: String, targetFolder: String) {
-        register<Copy>(name) {
-            group = "auto build"
-            dependsOn("build")
-
-            if (file("$targetFolder/Kura-V2*.jar").exists()) {
-                delete {
-                    fileTree("$targetFolder/").matching {
-                        include("Kura-V2*.jar")
-                    }
-                }
-            }
-
-            from("build/libs/")
-            include("Kura-V2*.jar")
-            into("$targetFolder/")
-        }
-    }
-    registerAutoBuildTask("dyzjct", "E:\\KuraNG\\.minecraft\\mods")
-    registerAutoBuildTask("dyz-new", "C:\\Minecraft\\Plain Craft Launcher\\.minecraft\\versions\\1.21.1-Fabric 0.16.9\\mods")
 }

@@ -1,5 +1,10 @@
 package dev.dyzjct.kura.util.entity
 
+import net.minecraft.world.entity.TamableAnimal
+import net.minecraft.world.entity.animal.equine.AbstractHorse
+import net.minecraft.world.entity.animal.golem.IronGolem
+import net.minecraft.world.entity.animal.pig.Pig
+import net.minecraft.world.entity.animal.wolf.Wolf
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.manager.EntityManager
 import dev.dyzjct.kura.manager.FriendManager
@@ -10,29 +15,30 @@ import dev.dyzjct.kura.util.interfaces.MinecraftWrapper
 import dev.dyzjct.kura.util.math.distanceSqTo
 import dev.dyzjct.kura.util.math.toBlockPos
 import dev.dyzjct.kura.util.world.BlockUtil.canSeeEntity
-import net.minecraft.block.*
-import net.minecraft.client.network.ClientPlayerEntity
-import net.minecraft.entity.Entity
-import net.minecraft.entity.ItemEntity
-import net.minecraft.entity.LivingEntity
-import net.minecraft.entity.decoration.EndCrystalEntity
-import net.minecraft.entity.effect.StatusEffects
-import net.minecraft.entity.mob.EndermanEntity
-import net.minecraft.entity.mob.ZombieEntity
-import net.minecraft.entity.passive.*
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket
-import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Box
-import net.minecraft.util.math.Vec3d
+import net.minecraft.world.level.block.*
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.item.ItemEntity
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal
+import net.minecraft.world.effect.MobEffects
+import net.minecraft.world.entity.monster.Enderman
+import net.minecraft.world.entity.monster.zombie.Zombie
+import net.minecraft.world.entity.animal.Animal
+import net.minecraft.world.entity.player.Player
+import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket
+import net.minecraft.world.entity.player.Input
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
 
 object EntityUtils : MinecraftWrapper {
     val SafeClientEvent.baseMoveSpeed: Double
         get() {
             var n = 0.2873
-            if (player.hasStatusEffect(StatusEffects.SPEED)) {
-                player.getStatusEffect(StatusEffects.SPEED)?.let {
+            if (player.hasEffect(MobEffects.SPEED)) {
+                player.getEffect(MobEffects.SPEED)?.let {
                     n *= 1.0 + 0.2 * (it.amplifier + 1)
                 }
             }
@@ -42,8 +48,8 @@ object EntityUtils : MinecraftWrapper {
     val SafeClientEvent.jumpSpeed: Double
         get() {
             var jumpSpeed = 0.3999999463558197
-            if (player.hasStatusEffect(StatusEffects.JUMP_BOOST)) {
-                player.getStatusEffect(StatusEffects.JUMP_BOOST)?.let {
+            if (player.hasEffect(MobEffects.JUMP_BOOST)) {
+                player.getEffect(MobEffects.JUMP_BOOST)?.let {
                     val amplifier = it.amplifier.toDouble()
                     jumpSpeed += (amplifier + 1) * 0.1
                 }
@@ -52,43 +58,43 @@ object EntityUtils : MinecraftWrapper {
         }
 
     val SafeClientEvent.viewEntity get() = mc.cameraEntity ?: player
-    val Entity.eyePosition get() = Vec3d(this.pos.x, this.pos.y + this.getEyeHeight(this.pose), this.pos.z)
-    val Entity.lastTickPos get() = Vec3d(this.lastRenderX, this.lastRenderY, this.lastRenderZ)
-    val Entity.flooredPosition get() = BlockPos(this.pos.x.fastFloor(), this.pos.y.fastFloor(), this.pos.z.fastFloor())
+    val Entity.eyePosition get() = Vec3(this.position().x, this.position().y + this.getEyeHeight(this.pose), this.position().z)
+    val Entity.lastTickPos get() = Vec3(this.xOld, this.yOld, this.zOld)
+    val Entity.flooredPosition get() = BlockPos(this.position().x.fastFloor(), this.position().y.fastFloor(), this.position().z.fastFloor())
     val Entity.betterPosition
         get() = BlockPos(
-            this.pos.x.fastFloor(),
-            (this.pos.y + 0.25).fastFloor(),
-            this.pos.z.fastFloor()
+            this.position().x.fastFloor(),
+            (this.position().y + 0.25).fastFloor(),
+            this.position().z.fastFloor()
         )
-    val Entity.isTamed get() = this is TameableEntity && this.isTamed || this is AbstractHorseEntity && this.isTame
+    val Entity.isTamed: Boolean get() = this is TamableAnimal && this.isTame || this is AbstractHorse && this.isTamed()
     val Entity.isInOrAboveLiquid
-        get() = this.isTouchingWater || this.isInLava || world.containsFluid(
-            boundingBox.expand(
+        get() = this.isInWater || this.isInLava || level().containsAnyLiquid(
+            boundingBox.inflate(
                 0.0,
                 -1.0,
                 0.0
             )
         )
     val Entity.preventEntitySpawning get() = this !is ItemEntity
-    val PlayerEntity.isFriend get() = FriendManager.isFriend(this.name.toString())
+    val Player.isFriend get() = FriendManager.isFriend(this.name.toString())
     private fun isNeutralMob(entity: Entity) =
-        entity is PigEntity || entity is ZombieEntity || entity is WolfEntity || entity is EndermanEntity || entity is IronGolemEntity
+        entity is Pig || entity is Zombie || entity is Wolf || entity is Enderman || entity is IronGolem
 
     /**
      * Find the entities interpolated position
      */
-    fun getInterpolatedPos(entity: Entity, ticks: Float): Vec3d =
+    fun getInterpolatedPos(entity: Entity, ticks: Float): Vec3 =
         entity.lastTickPos.add(getInterpolatedAmount(entity, ticks))
 
     /**
      * Find the entities interpolated amount
      */
-    fun getInterpolatedAmount(entity: Entity, ticks: Float): Vec3d =
-        entity.getPos().subtract(entity.lastTickPos).multiply(ticks.toDouble())
+    fun getInterpolatedAmount(entity: Entity, ticks: Float): Vec3 =
+        entity.position().subtract(entity.lastTickPos).scale(ticks.toDouble())
 
     fun isMoving(): Boolean {
-        return if (player == null) false else (player!!.sidewaysSpeed != 0f || player!!.upwardSpeed != 0f || player!!.forwardSpeed != 0f)
+        return player?.input?.moveVector?.let { it.x != 0f || it.y != 0f } ?: false
     }
 
     fun SafeClientEvent.getHealth(): Float {
@@ -97,21 +103,21 @@ object EntityUtils : MinecraftWrapper {
     }
 
     fun SafeClientEvent.getJumpEffect(): Int {
-        return player.getStatusEffect(StatusEffects.JUMP_BOOST)?.let {
+        return player.getEffect(MobEffects.JUMP_BOOST)?.let {
             it.amplifier + 1
         } ?: 0
     }
 
     fun autoCenter() {
         runSafe {
-            val centerPos = player.blockPos
+            val centerPos = player.blockPosition()
             val y = centerPos.y.toDouble()
             var x = centerPos.x.toDouble()
             var z = centerPos.z.toDouble()
-            val plusPlus = Vec3d(x + 0.5, y, z + 0.5)
-            val plusMinus = Vec3d(x + 0.5, y, z - 0.5)
-            val minusMinus = Vec3d(x - 0.5, y, z - 0.5)
-            val minusPlus = Vec3d(x - 0.5, y, z + 0.5)
+            val plusPlus = Vec3(x + 0.5, y, z + 0.5)
+            val plusMinus = Vec3(x + 0.5, y, z - 0.5)
+            val minusMinus = Vec3(x - 0.5, y, z - 0.5)
+            val minusPlus = Vec3(x - 0.5, y, z + 0.5)
             if (getDst(plusPlus) < getDst(
                     plusMinus
                 ) && getDst(plusPlus) < getDst(
@@ -164,137 +170,131 @@ object EntityUtils : MinecraftWrapper {
     }
 
     fun SafeClientEvent.isInBurrow(target: Entity = player): Boolean {
-        return (isBurrowBlock(target.blockPos, target) || isBurrowBlock(
-            target.pos.add(0.3, 0.0, 0.3).toBlockPos(), target
-        ) || isBurrowBlock(target.pos.add(-0.3, 0.0, 0.3).toBlockPos(), target) || isBurrowBlock(
-            target.pos.add(
+        return (isBurrowBlock(target.blockPosition(), target) || isBurrowBlock(
+            target.position().add(0.3, 0.0, 0.3).toBlockPos(), target
+        ) || isBurrowBlock(target.position().add(-0.3, 0.0, 0.3).toBlockPos(), target) || isBurrowBlock(
+            target.position().add(
                 -0.3,
                 0.0,
                 -0.3
             ).toBlockPos(), target
-        ) || isBurrowBlock(target.pos.add(0.3, 0.0, -0.3).toBlockPos(), target))
+        ) || isBurrowBlock(target.position().add(0.3, 0.0, -0.3).toBlockPos(), target))
     }
 
     fun SafeClientEvent.isBurrowBlock(pos: BlockPos, target: Entity = player): Boolean {
         return (world.getBlockState(pos).block == Blocks.OBSIDIAN || world.getBlockState(pos).block == Blocks.CRYING_OBSIDIAN || world.getBlockState(
             pos
         ).block == Blocks.BEDROCK) && target.boundingBox.intersects(
-            Box(pos)
+            AABB(pos)
         )
     }
 
     fun SafeClientEvent.isInBox(pos: BlockPos, target: Entity = player): Boolean {
-        return target.boundingBox.intersects(Box(pos))
+        return target.boundingBox.intersects(AABB(pos))
     }
 
     fun SafeClientEvent.isInWeb(entity: Entity): Boolean {
-        return (isWeb(entity, player.blockPos) || isWeb(
-            entity,
-            entity.pos.add(0.3, 0.0, 0.3).toBlockPos()
-        ) || isWeb(entity, entity.pos.add(-0.3, 0.0, 0.3).toBlockPos()) || isWeb(
-            entity,
-            entity.pos.add(
-                -0.3,
-                0.0,
-                -0.3
-            ).toBlockPos()
-        ) || isWeb(entity, entity.pos.add(0.3, 0.0, -0.3).toBlockPos()) || isWeb(entity, player.blockPos) || isWeb(
-            entity,
-            entity.pos.add(0.3, 1.0, 0.3).toBlockPos()
-        ) || isWeb(entity, entity.pos.add(-0.3, 1.0, 0.3).toBlockPos()) || isWeb(
-            entity,
-            entity.pos.add(
-                -0.3,
-                1.0,
-                -0.3
-            ).toBlockPos()
-        ) || isWeb(entity, entity.pos.add(0.3, 1.0, -0.3).toBlockPos()))
+        val box = entity.boundingBox.inflate(-1.0e-4)
+        val minX = kotlin.math.floor(box.minX).toInt()
+        val maxX = kotlin.math.floor(box.maxX).toInt()
+        val minY = kotlin.math.floor(box.minY).toInt()
+        val maxY = kotlin.math.floor(box.maxY).toInt()
+        val minZ = kotlin.math.floor(box.minZ).toInt()
+        val maxZ = kotlin.math.floor(box.maxZ).toInt()
+        val mutable = BlockPos.MutableBlockPos()
+        for (x in minX..maxX) {
+            for (y in minY..maxY) {
+                for (z in minZ..maxZ) {
+                    if (world.getBlockState(mutable.set(x, y, z)).block is WebBlock) {
+                        return true
+                    }
+                }
+            }
+        }
+        return false
     }
 
-    private fun SafeClientEvent.isWeb(entity: Entity, pos: BlockPos): Boolean {
-        return world.getBlockState(pos).block is CobwebBlock && entity.boundingBox.intersects(
-            Box(pos)
-        )
-    }
-
-    fun SafeClientEvent.boxCheck(box: Box, item: Boolean = false, crystal: Boolean = true): Boolean {
-        return world.entities.none {
-            ((it !is ItemEntity || !item) && it.isAlive && it.boundingBox.intersects(box)) || (!crystal && it is EndCrystalEntity)
+    fun SafeClientEvent.boxCheck(box: AABB, item: Boolean = false, crystal: Boolean = true): Boolean {
+        return world.entitiesForRendering().none {
+            ((it !is ItemEntity || !item) && it.isAlive && it.boundingBox.intersects(box)) || (!crystal && it is EndCrystal)
         }
     }
 
-    fun SafeClientEvent.getDst(vec: Vec3d?): Double {
-        return player.pos.distanceTo(vec)
+    fun SafeClientEvent.getDst(vec: Vec3): Double {
+        return player.position().distanceTo(vec)
     }
 
     private fun SafeClientEvent.centerPlayer(x: Double, y: Double, z: Double) {
-        connection.sendPacket(PlayerMoveC2SPacket.Full(x, y, z, player.yaw, player.pitch, true))
-        player.setPosition(x, y, z)
+        connection.send(ServerboundMovePlayerPacket.PosRot(x, y, z, player.yRot, player.xRot, true, player.horizontalCollision))
+        player.setPos(x, y, z)
     }
 
     fun isSafe(entity: Entity, height: Int, floor: Boolean, face: Boolean): Boolean {
         return getUnsafeBlocks(entity, height, floor, face).isEmpty()
     }
 
-    fun getUnsafeBlocks(entity: Entity, height: Int, floor: Boolean, face: Boolean): List<Vec3d?> {
-        return getUnsafeBlocksFromVec3d(entity.pos, height, floor, face)
+    fun getUnsafeBlocks(entity: Entity, height: Int, floor: Boolean, face: Boolean): List<Vec3?> {
+        return getUnsafeBlocksFromVec3d(entity.position(), height, floor, face)
     }
 
-    fun getUnsafeBlocksFromVec3d(pos: Vec3d, height: Int, floor: Boolean, face: Boolean): List<Vec3d?> {
-        val vec3ds = ArrayList<Vec3d?>()
+    fun getUnsafeBlocksFromVec3d(pos: Vec3, height: Int, floor: Boolean, face: Boolean): List<Vec3?> {
+        val vec3ds = ArrayList<Vec3?>()
         for (vector in getOffsets(height, floor, face)) {
-            val targetPos = pos.toBlockPos().add(vector.x.toInt(), vector.y.toInt(), vector.z.toInt())
-            val block = mc.world!!.getBlockState(targetPos).block
-            if (block !is AirBlock && block !is FluidBlock && block !is TallPlantBlock && block !is FireBlock && block !is DeadBushBlock && block !is SnowBlock) continue
+            val targetPos = pos.toBlockPos().offset(vector.x.toInt(), vector.y.toInt(), vector.z.toInt())
+            val block = mc.level!!.getBlockState(targetPos).block
+            if (block !is AirBlock && block !is LiquidBlock && block !is DoublePlantBlock && block !is FireBlock && block !is DryVegetationBlock && block !is SnowLayerBlock) continue
             vec3ds.add(vector)
         }
         return vec3ds
     }
 
-    fun getOffsets(y: Int, floor: Boolean, face: Boolean): Array<Vec3d> {
+    fun getOffsets(y: Int, floor: Boolean, face: Boolean): Array<Vec3> {
         val offsets = getOffsetList(y, floor, face)
         return offsets.toTypedArray()
     }
 
-    fun getOffsetList(y: Int, floor: Boolean, face: Boolean): List<Vec3d> {
-        val offsets = ArrayList<Vec3d>()
+    fun getOffsetList(y: Int, floor: Boolean, face: Boolean): List<Vec3> {
+        val offsets = ArrayList<Vec3>()
         if (face) {
-            offsets.add(Vec3d(-1.0, y.toDouble(), 0.0))
-            offsets.add(Vec3d(1.0, y.toDouble(), 0.0))
-            offsets.add(Vec3d(0.0, y.toDouble(), -1.0))
-            offsets.add(Vec3d(0.0, y.toDouble(), 1.0))
+            offsets.add(Vec3(-1.0, y.toDouble(), 0.0))
+            offsets.add(Vec3(1.0, y.toDouble(), 0.0))
+            offsets.add(Vec3(0.0, y.toDouble(), -1.0))
+            offsets.add(Vec3(0.0, y.toDouble(), 1.0))
         } else {
-            offsets.add(Vec3d(-1.0, y.toDouble(), 0.0))
+            offsets.add(Vec3(-1.0, y.toDouble(), 0.0))
         }
         if (floor) {
-            offsets.add(Vec3d(0.0, (y - 1).toDouble(), 0.0))
+            offsets.add(Vec3(0.0, (y - 1).toDouble(), 0.0))
         }
         return offsets
     }
 
     fun SafeClientEvent.isntValid(
-        entity: PlayerEntity,
+        entity: Player,
         range: Double,
         wallCheck: Boolean = false,
         wallRange: Double = 6.0
     ): Boolean {
-        return entity == player
+        return entity === player
+                || entity.level() !== world
                 || !entity.isAlive
-                || FriendManager.isFriend(entity.name.string)
-                || player.distanceSqTo(entity.pos) > range.sq || (!canSeeEntity(entity) && player.distanceSqTo(entity.pos) > wallRange.sq && wallCheck)
+                || entity.isRemoved
+                || entity.isSpectator
+                || FriendManager.isTeammate(entity)
+                || player.distanceSqTo(entity.position()) > range.sq || (!canSeeEntity(entity) && player.distanceSqTo(entity.position()) > wallRange.sq && wallCheck)
     }
 
-    fun getClosestEnemy(distance: Double): PlayerEntity? {
+    fun getClosestEnemy(distance: Double): Player? {
         return runSafe {
-            var closest: PlayerEntity? = null
+            var closest: Player? = null
             for (player in EntityManager.players) {
                 if (isntValid(player, distance)) continue
                 if (closest == null) {
                     closest = player
                     continue
                 }
-                if (player.distanceSqTo(player.pos) >= player.distanceSqTo(
-                        closest.pos
+                if (player.distanceSqTo(player.position()) >= player.distanceSqTo(
+                        closest.position()
                     )
                 ) continue
                 closest = player
@@ -303,15 +303,24 @@ object EntityUtils : MinecraftWrapper {
         }
     }
 
-    inline fun ClientPlayerEntity.spoofSneak(block: () -> Unit) {
-        if (!this.isSneaking) {
-            runSafe {
-                connection.sendPacket(ClientCommandC2SPacket(player, ClientCommandC2SPacket.Mode.PRESS_SHIFT_KEY))
-                block.invoke()
-                connection.sendPacket(ClientCommandC2SPacket(player, ClientCommandC2SPacket.Mode.RELEASE_SHIFT_KEY))
-            }
-        } else {
-            block.invoke()
+    @Volatile
+    var spoofingSneak = false
+
+    inline fun LocalPlayer.spoofSneak(block: () -> Unit) {
+        val previous = input.keyPresses
+        val wasShiftDown = isShiftKeyDown
+        val sneaking = Input(previous.forward(), previous.backward(), previous.left(), previous.right(), previous.jump(), true, previous.sprint())
+        spoofingSneak = true
+        input.keyPresses = sneaking
+        isShiftKeyDown = true
+        if (!previous.shift()) connection.send(ServerboundPlayerInputPacket(sneaking))
+        try {
+            block()
+        } finally {
+            spoofingSneak = false
+            input.keyPresses = previous
+            isShiftKeyDown = wasShiftDown
+            if (!previous.shift()) connection.send(ServerboundPlayerInputPacket(previous))
         }
     }
 }

@@ -1,31 +1,25 @@
 package dev.dyzjct.kura.mixin.render;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import dev.dyzjct.kura.Kura;
-import net.minecraft.client.render.RenderTickCounter;
+import dev.dyzjct.kura.module.modules.player.Timer;
+import net.minecraft.client.DeltaTracker;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(RenderTickCounter.Dynamic.class)
+@Mixin(DeltaTracker.Timer.class)
 public class MixinRenderTickCounter {
-    @Shadow
-    public float lastFrameDuration;
-    @Shadow
-    public float tickDelta;
-    @Shadow
-    public float tickTime;
-    @Shadow
-    private long prevTimeMillis;
+    @Shadow private long lastMs;
+    @Shadow private float deltaTickResidual;
 
-    @Inject(method = "beginRenderTick(JZ)I", at = @At("HEAD"), cancellable = true)
-    private void beginRenderTick(long timeMillis, boolean tick, CallbackInfoReturnable<Integer> ci) {
-        this.lastFrameDuration = ((timeMillis - this.prevTimeMillis) / this.tickTime) * Kura.Companion.getTICK_TIMER();
-        this.prevTimeMillis = timeMillis;
-        this.tickDelta += this.lastFrameDuration;
-        int i = (int) this.tickDelta;
-        this.tickDelta -= i;
-        ci.setReturnValue(i);
+    @ModifyExpressionValue(method = "advanceGameTime", at = @At(value = "INVOKE", target = "Lit/unimi/dsi/fastutil/floats/FloatUnaryOperator;apply(F)F"))
+    private float kura$scaleGameTime(float msPerTick, long now) {
+        float multiplier = Kura.Companion.getTICK_TIMER();
+        if (Kura.Companion.getHasInit()) {
+            float frameTicks = (now - lastMs) / msPerTick;
+            multiplier = Timer.INSTANCE.limitTickMultiplier(multiplier, frameTicks, deltaTickResidual);
+        }
+        return msPerTick / multiplier;
     }
 }

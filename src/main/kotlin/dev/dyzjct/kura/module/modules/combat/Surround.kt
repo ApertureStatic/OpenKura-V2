@@ -1,21 +1,19 @@
 package dev.dyzjct.kura.module.modules.combat
 
+import dev.dyzjct.kura.util.world.getPlacementHit
+import dev.dyzjct.kura.util.world.placeBlock
 import dev.dyzjct.kura.util.time.TickTimer
 import dev.dyzjct.kura.util.time.TimerUtils
 import dev.dyzjct.kura.util.time.TimeUnit
 import dev.dyzjct.kura.util.chat.ChatUtil
 import dev.dyzjct.kura.util.combat.CrystalUtils
 import dev.dyzjct.kura.util.concurrent.onMainThread
-import dev.dyzjct.kura.util.concurrent.onMainThreadSafe
 import dev.dyzjct.kura.util.concurrent.runSafe
 import dev.dyzjct.kura.util.concurrent.runSynchronized
 import dev.dyzjct.kura.util.entity.EntityUtils
 import dev.dyzjct.kura.util.entity.EntityUtils.preventEntitySpawning
-import dev.dyzjct.kura.util.entity.EntityUtils.spoofSneak
 import dev.dyzjct.kura.util.world.hole.HoleType
 import dev.dyzjct.kura.util.world.hole.SurroundUtils.betterPosition
-import dev.dyzjct.kura.util.inventory.slot.firstBlock
-import dev.dyzjct.kura.util.inventory.slot.hotbarSlots
 import dev.dyzjct.kura.util.math.distanceSqTo
 import dev.dyzjct.kura.util.math.isInSight
 import dev.dyzjct.kura.util.math.vector.Vec2f
@@ -29,42 +27,27 @@ import dev.dyzjct.kura.event.events.player.PlayerMoveEvent
 import dev.dyzjct.kura.manager.CrystalManager
 import dev.dyzjct.kura.manager.EntityManager
 import dev.dyzjct.kura.manager.HoleManager
-import dev.dyzjct.kura.manager.HotbarManager.serverSideItem
-import dev.dyzjct.kura.manager.HotbarManager.spoofHotbar
-import dev.dyzjct.kura.manager.HotbarManager.spoofHotbarWithSetting
-import dev.dyzjct.kura.manager.RotationManager.addRotations
+import dev.dyzjct.kura.manager.HotbarManager.findItemSlot
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.client.CombatSystem
 import dev.dyzjct.kura.module.modules.crystal.CrystalHelper.realSpeed
 import dev.dyzjct.kura.module.modules.movement.Step
 import dev.dyzjct.kura.module.modules.player.PacketMine
-import dev.dyzjct.kura.module.modules.render.PlaceRender
 import dev.dyzjct.kura.util.extension.EnumMap
-import dev.dyzjct.kura.util.extension.fastPos
-import dev.dyzjct.kura.util.extension.sendSequencedPacket
 import dev.dyzjct.kura.util.extension.sq
 import dev.dyzjct.kura.util.extension.synchronized
-import dev.dyzjct.kura.util.inventory.HotbarSlot
-import dev.dyzjct.kura.util.player.RotationUtils.getRotationToVec2f
 import it.unimi.dsi.fastutil.longs.Long2LongMaps
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import it.unimi.dsi.fastutil.longs.LongSets
-import net.minecraft.block.Blocks
-import net.minecraft.entity.decoration.EndCrystalEntity
-import net.minecraft.item.ItemPlacementContext
-import net.minecraft.item.Items
-import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket
-import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket
-import net.minecraft.sound.SoundCategory
-import net.minecraft.text.Text
-import net.minecraft.util.Hand
-import net.minecraft.util.hit.BlockHitResult
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Box
-import net.minecraft.util.math.Direction
-import net.minecraft.util.math.Vec3d
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal
+import net.minecraft.world.item.Items
+import net.minecraft.network.chat.Component
+import net.minecraft.world.InteractionHand
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.AABB
+import net.minecraft.core.Direction
 
 object Surround : Module(
     name = "Surround",
@@ -91,7 +74,7 @@ object Surround : Module(
     private var holePos: BlockPos? = null
     private var enableTicks = 0
     private var minePos: BlockPos? = null
-    private var mineName: Text? = null
+    private var mineName: Component? = null
 
     override fun onDisable() {
         placeTimer.reset(-114514L)
@@ -116,7 +99,7 @@ object Surround : Module(
 
     init {
         safeEventListener<CrystalSetDeadEvent> { event ->
-            if (event.crystals.none { it.distanceSqTo(player.pos) < 6.0 }) return@safeEventListener
+            if (event.crystals.none { it.distanceSqTo(player.position()) < 6.0 }) return@safeEventListener
             var placeCount = 0
 
             placing.runSynchronized {
@@ -162,12 +145,12 @@ object Surround : Module(
                 if (SurroundOffset.values().any { it.offset == relative } && checkColliding(pos)) {
                     if (safeTimer.tickAndReset(50L)) {
                         for (entity in EntityManager.entity) {
-                            if (entity !is EndCrystalEntity) continue
-                            if (!entity.boundingBox.intersects(Box(pos))) continue
-                            if (entity.distanceSqTo(player.pos) > 5.sq) continue
+                            if (entity !is EndCrystal) continue
+                            if (!entity.boundingBox.intersects(AABB(pos))) continue
+                            if (entity.distanceSqTo(player.position()) > 5.sq) continue
                             if (!entity.isAlive || !attackCrystal.value) continue
-                            connection.sendPacket(PlayerInteractEntityC2SPacket.attack(entity, false))
-                            connection.sendPacket(HandSwingC2SPacket(Hand.MAIN_HAND))
+                            playerController.attack(player, entity)
+                            player.swing(InteractionHand.MAIN_HAND, player.mainHandItem.attackAnimation, false)
                         }
                     }
                     getNeighbor(pos)?.let { placeInfo ->
@@ -209,11 +192,11 @@ object Surround : Module(
                 return@safeEventListener
             }
 
-            if (!world.getBlockState(playerPos.down())
-                    .getCollisionShape(world, playerPos).isEmpty && world.getBlockState(playerPos.down())
-                    .getCollisionShape(world, playerPos).boundingBox == null
+            if (!world.getBlockState(playerPos.below())
+                    .getCollisionShape(world, playerPos).isEmpty && world.getBlockState(playerPos.below())
+                    .getCollisionShape(world, playerPos).isEmpty
             ) {
-                playerPos = world.getGroundPos(player).up()
+                playerPos = world.getGroundPos(player).above()
             }
 
             if (isInHole || holePos == null) {
@@ -236,12 +219,10 @@ object Surround : Module(
                     if (isInHole && superSafe.value) {
                         if (CombatSystem.eating && player.isUsingItem) return@let
                         for (face in Direction.entries) {
-                            val safePos = mine.offset(face)
+                            val safePos = mine.relative(face)
                             if (safePos == playerPos || !world.isAir(safePos)) continue
                             if (world.isPlaceable(safePos) && safeTimer.tickAndReset(placeDelay.value)) {
-                                spoofHotbar(slot) {
-                                    connection.sendPacket(fastPos(safePos))
-                                }
+                                placeBlock(safePos, Items.OBSIDIAN, airPlace = true, rotate = rotation.value)
                             }
                         }
                     }
@@ -255,7 +236,7 @@ object Surround : Module(
 
         safeEventListener<BlockBreakEvent> { event ->
             minePos = event.blockPos
-            world.getEntityById(event.breakerID)?.let {
+            world.getEntity(event.breakerID)?.let {
                 mineName = it.name
             }
         }
@@ -274,7 +255,7 @@ object Surround : Module(
     private fun SafeClientEvent.updatePlacingMap(playerPos: BlockPos) {
         pendingPlacing.runSynchronized {
             keys.removeIf {
-                if (!world.getBlockState(BlockPos.fromLong(it)).isReplaceable) {
+                if (!world.getBlockState(BlockPos.of(it)).isReplaceable) {
                     placed.add(it)
                     true
                 } else {
@@ -291,12 +272,12 @@ object Surround : Module(
         val tempPosition: MutableMap<BlockPos, SurroundOffset> = HashMap()
 
         for (surroundOffset in SurroundOffset.entries) {
-            val offsetPos = playerPos.add(surroundOffset.offset)
+            val offsetPos = playerPos.offset(surroundOffset.offset)
             if (!world.getBlockState(offsetPos).isReplaceable) continue
 
             if (isEntityIntersecting(offsetPos)) {
                 for (offset in SurroundOffset.entries) {
-                    val extendedOffset = offsetPos.add(offset.offset)
+                    val extendedOffset = offsetPos.offset(offset.offset)
 
                     if (extendedOffset == playerPos) {
                         continue
@@ -305,7 +286,7 @@ object Surround : Module(
                         tempPosition[extendedOffset] = offset
                     } else {
                         for (offsetTry in SurroundOffset.entries) {
-                            val tryPos = extendedOffset.add(offsetTry.offset)
+                            val tryPos = extendedOffset.offset(offsetTry.offset)
                             if (tryPos == playerPos) {
                                 continue
                             }
@@ -334,7 +315,7 @@ object Surround : Module(
 
     private fun isEntityIntersecting(pos: BlockPos): Boolean {
         for (target in EntityManager.players) {
-            if (target.boundingBox.intersects(Box(pos))) {
+            if (target.boundingBox.intersects(AABB(pos))) {
                 return true
             }
         }
@@ -361,12 +342,12 @@ object Surround : Module(
 
                     if (safeTimer.tickAndReset(50)) {
                         for (entity in EntityManager.entity) {
-                            if (entity !is EndCrystalEntity) continue
+                            if (entity !is EndCrystal) continue
                             if (!entity.isAlive) continue
-                            if (!entity.boundingBox.intersects(Box(placeInfo.placedPos))) continue
+                            if (!entity.boundingBox.intersects(AABB(placeInfo.placedPos))) continue
                             if (!attackCrystal.value) continue
-                            connection.sendPacket(PlayerInteractEntityC2SPacket.attack(entity, false))
-                            connection.sendPacket(HandSwingC2SPacket(Hand.MAIN_HAND))
+                            playerController.attack(player, entity)
+                            player.swing(InteractionHand.MAIN_HAND, player.mainHandItem.attackAnimation, false)
                             safeTimer.reset()
                         }
                     }
@@ -381,24 +362,13 @@ object Surround : Module(
     }
 
     private fun SafeClientEvent.getNeighbor(pos: BlockPos): PlaceInfo? {
-        for (side in Direction.entries) {
-            val offsetPos = pos.offset(side)
-            val oppositeSide = side.opposite
-
-            if (CombatSystem.strictDirection && !getVisibleSides(offsetPos, true).contains(oppositeSide)) continue
-            if (world.getBlockState(offsetPos).isReplaceable) continue
-
-            val hitVec = getHitVec(offsetPos, oppositeSide)
-            val hitVecOffset = getHitVecOffset(oppositeSide)
-
-            return PlaceInfo(offsetPos, oppositeSide, 0.0, hitVecOffset, hitVec, pos)
-        }
-
-        return null
+        val hit = getPlacementHit(pos) ?: return null
+        return PlaceInfo(hit.blockPos, hit.direction, player.eyePosition.distanceTo(hit.location),
+            getHitVecOffset(hit.direction), hit.location, pos)
     }
 
     private fun checkColliding(pos: BlockPos): Boolean {
-        val box = Box(pos)
+        val box = AABB(pos)
 
         return EntityManager.entity.none {
             it.isAlive && it.preventEntitySpawning && it.boundingBox.intersects(box)
@@ -412,77 +382,25 @@ object Surround : Module(
         }
 
         onMainThread {
-            player.spoofSneak {
-                if (rotation.value) {
-                    var eyeHeight = player.getEyeHeight(player.pose)
-                    if (!player.isSneaking) eyeHeight -= 0.08f
-                    addRotations(
-                        getRotationToVec2f(Vec3d(player.x, player.y + eyeHeight, player.z), placeInfo.hitVec),
-                        prio = true
-                    )
-                }
-
-                spoofHotbarWithSetting(Items.OBSIDIAN) {
-                    sendSequencedPacket(world) {
-                        fastPos(
-                            placeInfo.pos,
-                            face = placeInfo.side,
-                            sequence = it,
-                            render = false,
-                            hitVec = placeInfo.hitVec
-                        )
-                    }
-                }
-
-                connection.sendPacket(HandSwingC2SPacket(Hand.MAIN_HAND))
-                PlaceRender.renderBlocks[placeInfo.placedPos] = System.currentTimeMillis()
+            if (placeBlock(Items.OBSIDIAN, placeInfo.hitResult, rotate = rotation.value,
+                    renderPos = placeInfo.placedPos, sound = true)) {
+                pendingPlacing[placeInfo.placedPos.asLong()] = System.currentTimeMillis() + 50L
             }
         }
-        onMainThreadSafe {
-            val blockState = Blocks.OBSIDIAN.getPlacementState(
-                ItemPlacementContext(
-                    world,
-                    player,
-                    Hand.MAIN_HAND,
-                    player.serverSideItem,
-                    BlockHitResult(placeInfo.hitVec, placeInfo.side, placeInfo.pos, false)
-                )
-            )
-            blockState?.let {
-                val soundType = blockState.soundGroup
-                world.playSound(
-                    player,
-                    placeInfo.pos,
-                    soundType.placeSound,
-                    SoundCategory.BLOCKS,
-                    (soundType.getVolume() + 1.0f) / 2.0f,
-                    soundType.getPitch() * 0.8f
-                )
-            }
-        }
-
-        pendingPlacing[placeInfo.placedPos.asLong()] = System.currentTimeMillis() + 50L
     }
 
-    private fun SafeClientEvent.getSlot(): HotbarSlot? {
-        val slot = player.hotbarSlots.firstBlock(Blocks.OBSIDIAN)
-
-        return if (slot == null) {
-            ChatUtil.sendMessage("No obsidian in hotbar!")
-            null
-        } else {
-            slot
-        }
+    private fun SafeClientEvent.getSlot(): Int? = findItemSlot(Items.OBSIDIAN).also {
+        if (it == null) ChatUtil.sendMessage("No obsidian available for the global switch mode!")
     }
 
     private fun SafeClientEvent.checkRotation(placeInfo: PlaceInfo): Boolean {
         if (!checkRotation.value) return true
         var eyeHeight = player.getEyeHeight(player.pose)
-        if (!player.isSneaking) eyeHeight -= 0.08f
-        return !rotation.value || Box(placeInfo.pos).isInSight(
+        if (!player.isShiftKeyDown) eyeHeight -= 0.08f
+        return !rotation.value || AABB(placeInfo.pos).isInSight(
             CrystalManager.position.add(
                 0.0, eyeHeight.toDouble(), 0.0
-            ), Vec2f(player.yaw, player.pitch)
+            ), Vec2f(player.yRot, player.xRot)
         )
     }
 

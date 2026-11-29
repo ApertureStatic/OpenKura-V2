@@ -16,7 +16,7 @@ object Sprint : Module(
     init {
         safeEventListener<PlayerMotionEvent> {
             if (legit.value) {
-                mc.options.sprintKey.isPressed = true
+                mc.options.keySprint.isDown = true
             } else {
                 if (EntityUtils.isMoving()) {
                     player.isSprinting = true

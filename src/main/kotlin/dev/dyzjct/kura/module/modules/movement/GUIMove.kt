@@ -4,7 +4,7 @@ import dev.dyzjct.kura.util.screen.ScreenUtils.notWhiteListScreen
 import dev.dyzjct.kura.gui.clickgui.ClickGuiScreen
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import net.minecraft.client.util.InputUtil
+import com.mojang.blaze3d.platform.InputConstants
 
 object GUIMove : Module(
     name = "GUIMove",
@@ -15,7 +15,7 @@ object GUIMove : Module(
 
     init {
         onMotion {
-            val currentScreen = mc.currentScreen ?: return@onMotion
+            val currentScreen = mc.gui.screen() ?: return@onMotion
 
             if (ClickGuiScreen.inSearching && currentScreen is ClickGuiScreen) {
                 return@onMotion
@@ -26,17 +26,15 @@ object GUIMove : Module(
             }
 
             for (k in arrayOf(
-                mc.options.forwardKey,
-                mc.options.backKey,
-                mc.options.leftKey,
-                mc.options.rightKey,
-                mc.options.jumpKey,
-                mc.options.sprintKey
+                mc.options.keyUp,
+                mc.options.keyDown,
+                mc.options.keyLeft,
+                mc.options.keyRight,
+                mc.options.keyJump,
+                mc.options.keySprint
             )) {
-                k.isPressed = InputUtil.isKeyPressed(
-                    mc.window.handle,
-                    InputUtil.fromTranslationKey(k.boundKeyTranslationKey).code
-                )
+                val key = InputConstants.getKey(k.saveString())
+                k.isDown = key.type == InputConstants.Type.KEYBOARD && InputConstants.isKeyDown(key.value)
             }
         }
     }

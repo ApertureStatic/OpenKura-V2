@@ -1,0 +1,80 @@
+<div id="kura-advice-replay" lang="zh-CN">
+  <h2>水晶战：这一刻该站哪？</h2>
+  <div class="text-small text-muted meta">模拟局面 · 有效生命 10 · 伤害为示例输入，风险分不是概率</div>
+  <div class="viz-row situ"><span class="viz-badge tabular-nums" data-part="number">1 / 4</span><strong data-part="event">对手还够不到水晶底座</strong></div>
+  <svg class="arena" role="img" aria-labelledby="kura-map-name kura-map-alt"><title id="kura-map-name">水晶战俯视图</title><desc id="kura-map-alt"></desc><defs>
+    <pattern id="kura-rock" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M-1 1L1 -1 M0 7L7 0 M6 8L8 6" fill="none" stroke="var(--muted-foreground)" opacity=".30"/></pattern>
+    <marker id="kura-route-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0 10 5 0 10Z" fill="var(--viz-series-1)"/></marker>
+  </defs><g data-part="drawing"></g></svg>
+  <div class="viz-row result" aria-live="polite" aria-atomic="true"><strong data-part="choice"></strong><span class="text-muted tabular-nums" data-part="score"></span></div>
+  <div class="viz-controls"><button data-part="prev" type="button" class="btn">上一幕</button><button data-part="next" type="button" class="btn btn-primary">下一幕</button></div>
+</div>
+<style>
+#kura-advice-replay {display:grid;gap:calc(var(--font-size-base)*.65)}
+#kura-advice-replay .meta {margin-top:calc(var(--font-size-base)*-.4)}
+#kura-advice-replay .situ {margin-top:calc(var(--font-size-base)*.35)}
+#kura-advice-replay strong {font-weight:500}
+#kura-advice-replay .arena {display:block;width:100%;height:clamp(148px,35vw,245px);overflow:visible}
+#kura-advice-replay .arena text {font-family:inherit;fill:var(--foreground);paint-order:stroke;stroke:var(--background);stroke-width:2;stroke-linejoin:round}
+</style>
+<script>
+(() => {
+  const root=document.getElementById('kura-advice-replay');
+  const part=k=>root.querySelector('[data-part="'+k+'"]');
+  const svg=root.querySelector('.arena'), drawing=part('drawing');
+  const stages=[
+    {title:'对手还够不到水晶底座',alt:'你在西侧洞口旁，对手还在远处。',hit:0,enemy:[7,0],open:true,obs:true},
+    {title:'对手副手持晶，开始挖你的东侧围脚',alt:'目标能碰到东侧底座。西边的单洞空着，向西进洞能避开大部分暴露。',hit:13,enemy:[4,1],open:true,obs:true},
+    {title:'同一局面，但西侧洞口被蛛网封住',alt:'进洞不再可行。北侧仍可放黑曜石，模型建议在北侧补围。',hit:13,enemy:[4,1],open:false,obs:true},
+    {title:'洞口仍被封，且没有可用黑曜石',alt:'进洞和补围均不可行。快捷栏有图腾，原地和其余平移都面临致命一击。',hit:13,enemy:[4,1],open:false,obs:false}
+  ];
+  const names={hold:'留在原位',move:'向北平移',hole:'向西进洞',patch:'补北侧缺口（Surround）',totem:'手持图腾'};
+  let index=0;
+  function rank(s){
+    const loss=(damage,totem=false)=>Math.min(damage/10,1)+(damage>=10?(totem?.35:2):0);
+    const base=loss(s.hit), options=[['hold',base]];
+    const offer=(id,end,effort)=>options.push([id,.25*base+.75*end+effort]);
+    offer('move',loss(s.hit?11:0),.04);
+    if(s.open)offer('hole',loss(s.hit?2:0),.08);
+    if(s.obs)offer('patch',loss(s.hit?4:0),.06);
+    if(base>=1)offer('totem',loss(s.hit,true),.08);
+    return {base, best:options.reduce((a,b)=>b[1]<a[1]?b:a)};
+  }
+  function draw(){
+    const s=stages[index], {best:[id,cost],base}=rank(s);
+    part('number').textContent=(index+1)+' / 4';part('event').textContent=s.title;
+    part('choice').textContent='建议：'+names[id];part('score').textContent='原地 '+Math.round(base*100)+' → 建议 '+Math.round(cost*100)+' 分';
+    part('prev').disabled=index===0;part('next').textContent=index===3?'重新演示':'下一幕';
+    root.querySelector('desc').textContent=s.alt;
+    const W=Math.max(260,svg.clientWidth), H=svg.clientHeight, cell=Math.min((W-4)/8,(H-4)/4);
+    const ox=(W-cell*8)/2,oy=(H-cell*4)/2;
+    svg.setAttribute('viewBox',`0 0 ${W} ${H}`);drawing.replaceChildren();
+    const pos=(i,j)=>[ox+(i+.5)*cell,oy+(j+.5)*cell];
+    const drawEl=(type,attrs,txt)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',type);for(const [a,b] of Object.entries(attrs))n.setAttribute(a,b);if(txt!==undefined)n.textContent=txt;drawing.appendChild(n);return n;};
+    const line=(a,b,attrs)=>drawEl('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],...attrs});
+    const sq=(i,j,fill,extra={},pad=2)=>drawEl('rect',{x:ox+i*cell+pad,y:oy+j*cell+pad,width:cell-2*pad,height:cell-2*pad,fill,...extra});
+    const text=(i,j,str,offset=0)=>{const [x,y]=pos(i,j);return drawEl('text',{x,y:y+offset,'text-anchor':'middle','dominant-baseline':'central','class':'text-small'},str);};
+    const muted='var(--muted)',fg='var(--muted-foreground)',rec='var(--viz-series-1)',enemy='var(--viz-series-2)';
+    for(let j=0;j<4;j++)for(let i=0;i<8;i++)sq(i,j,muted,{opacity:(i+j)%2?.48:.66},1);
+    for(const [i,j] of [[2,3],[3,2],[1,0],[0,1],[5,3],[6,3]])sq(i,j,'url(#kura-rock)');
+    sq(1,2,'var(--background)',{stroke:fg,'stroke-dasharray':'3 2'},3);
+    if(!s.open){const [x,y]=pos(1,2);for(const sign of [-1,1])line([x-cell*.37,y+sign*cell*.37],[x+cell*.37,y-sign*cell*.37],{stroke:fg,opacity:.6});}
+    text(1,2,s.open?'西洞':'蛛网');text(2,1,'缺口');text(3,1,'底座');text(3,2,index?'被挖':'围脚');
+    const [ex,ey]=pos(...s.enemy), [wx,wy]=pos(3,2);
+    if(index)line([ex-cell*.19,ey+cell*.22],[wx+cell*.2,wy-cell*.23],{stroke:enemy,'stroke-width':2,'stroke-dasharray':'4 3'});
+    const person=(i,j,label,c)=>{const [x,y]=pos(i,j);drawEl('circle',{cx:x,cy:y,r:cell*.34,fill:c,'fill-opacity':.16,stroke:c,'stroke-width':1.8});text(i,j,label);};
+    person(2,2,'你',rec);person(...s.enemy,'对手',enemy);
+    if(id==='hole'||id==='patch'){
+      const [i,j]=id==='hole'?[1,2]:[2,1];sq(i,j,'none',{stroke:rec,'stroke-width':2},3);
+      const [x,y]=pos(2,2),[tx,ty]=pos(i,j),dx=(tx-x)/cell,dy=(ty-y)/cell;
+      line([x+dx*cell*.34,y+dy*cell*.34],[tx-dx*cell*.28,ty-dy*cell*.28],{stroke:rec,'stroke-width':2.5,'marker-end':'url(#kura-route-arrow)'});
+    }else if(id==='totem'){text(2,3,'持图腾');}
+  }
+  function save(){const host=window.openai;if(host?.setWidgetState)host.setWidgetState({modelContent:{scene:index+1,action:names[rank(stages[index]).best[0]]},privateContent:null}).catch(()=>{});}
+  function restore(state){const n=state?.modelContent?.scene;if(Number.isInteger(n)&&n>=1&&n<=4)index=n-1;draw();}
+  part('prev').onclick=()=>{if(index>0){index--;draw();save();}};
+  part('next').onclick=()=>{index=(index+1)%4;draw();save();};
+  window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals&&'widgetState' in e.detail.globals)restore(e.detail.globals.widgetState);});
+  restore(window.openai?.widgetState);new ResizeObserver(draw).observe(svg);
+})();
+</script>

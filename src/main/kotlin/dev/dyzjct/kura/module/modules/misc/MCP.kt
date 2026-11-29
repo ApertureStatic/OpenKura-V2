@@ -9,8 +9,8 @@ import dev.dyzjct.kura.manager.HotbarManager.spoofHotbarNoCheck
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.modules.combat.PearlFucker
-import net.minecraft.item.Items
-import net.minecraft.util.Hand
+import net.minecraft.world.item.Items
+import net.minecraft.world.InteractionHand
 
 object MCP : Module(
     name = "MCP", description = "Middle pearl", category = Category.MISC
@@ -19,18 +19,18 @@ object MCP : Module(
     init {
         safeEventListener<MouseClickEvent> {
             if (it.button == MouseClickEvent.MouseButton.MIDDLE && it.action == MouseClickEvent.MouseAction.PRESS) {
-                if (mc.currentScreen.safeReturn()) return@safeEventListener
-                HotbarManager.onlyItem = Items.ENDER_PEARL
-                spoofHotbarNoCheck(Items.ENDER_PEARL) {
-                    interactPearl()
+                if (mc.gui.screen().safeReturn()) return@safeEventListener
+                HotbarManager.withOnlyItem(Items.ENDER_PEARL) {
+                    spoofHotbarNoCheck(Items.ENDER_PEARL) {
+                        interactPearl()
+                    }
                 }
-                HotbarManager.onlyItem = null
             }
         }
     }
 
     private fun SafeClientEvent.interactPearl() {
-        playerController.interactItem(player, Hand.MAIN_HAND)
+        playerController.useItem(player, InteractionHand.MAIN_HAND)
         PearlFucker.ignoreTimer.reset()
     }
 }

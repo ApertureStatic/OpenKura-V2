@@ -3,9 +3,9 @@ package dev.dyzjct.kura.module.modules.render
 import dev.dyzjct.kura.manager.FriendManager
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import net.minecraft.entity.Entity
-import net.minecraft.entity.decoration.EndCrystalEntity
-import net.minecraft.entity.player.PlayerEntity
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal
+import net.minecraft.world.entity.player.Player
 import java.awt.Color
 
 object Chams : Module(name = "Chams", category = Category.RENDER) {
@@ -17,13 +17,13 @@ object Chams : Module(name = "Chams", category = Category.RENDER) {
 
     fun getEntityColor(entity: Entity): Color {
         return when (entity) {
-            is PlayerEntity -> {
+            is Player -> {
                 if (FriendManager.isFriend(entity)) {
                     friendColor
                 } else playerColor
             }
 
-            is EndCrystalEntity -> {
+            is EndCrystal -> {
                 crystalColor
             }
 

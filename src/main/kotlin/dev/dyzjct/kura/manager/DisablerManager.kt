@@ -9,9 +9,9 @@ import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.util.time.TickTimer
 import dev.dyzjct.kura.util.time.TimerUtils
 import dev.dyzjct.kura.util.chat.ChatUtil
-import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket
-import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket
-import net.minecraft.util.math.BlockPos
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket
+import net.minecraft.core.BlockPos
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -24,13 +24,13 @@ object DisablerManager : AlwaysListening {
         val recordTime: Long,
         val playerPos: BlockPos,
         val distanceToFlagPos: Double,
-        val flagPacket: PlayerMoveC2SPacket.Full,
+        val flagPacket: ServerboundMovePlayerPacket.PosRot,
         var flagVL: Int = 0
     )
 
     fun SafeClientEvent.flagPacket(time: Long, playerPos: BlockPos) {
         timerFlagData =
-            TimerFlag(TickTimer(), time, playerPos, sqrt((playerPos.x.sq + playerPos.y.sq + playerPos.z.sq).toDouble()), PlayerMoveC2SPacket.Full(player.x, -1337.0, player.z, player.yaw, player.pitch, false))
+            TimerFlag(TickTimer(), time, playerPos, sqrt((playerPos.x.sq + playerPos.y.sq + playerPos.z.sq).toDouble()), ServerboundMovePlayerPacket.PosRot(player.x, -1337.0, player.z, player.yRot, player.xRot, false))
         resetTimer()
     }
 
@@ -43,9 +43,9 @@ object DisablerManager : AlwaysListening {
             timerFlagData?.let { timerFlag ->
                 //Player Pos Resync From SpoofPosition
                 if (abs(sqrt((player.x.sq + player.y.sq + player.z.sq) - timerFlag.distanceToFlagPos)) > 16) {
-                    connection.sendPacket(
-                        PlayerMoveC2SPacket.Full(
-                            player.x, player.y, player.z, player.yaw, player.pitch, player.onGround
+                    connection.send(
+                        ServerboundMovePlayerPacket.PosRot(
+                            player.x, player.y, player.z, player.yRot, player.xRot, player.onGround
                         )
                     )
                     ChatUtil.sendNoSpamMessage("[Disabler] PlayerPos Synced")
@@ -59,7 +59,7 @@ object DisablerManager : AlwaysListening {
         }
 
         safeEventListener<PacketEvents.Send>(true) { event ->
-//            if (event.packet is PlayerMoveC2SPacket) {
+//            if (event.packet is ServerboundMovePlayerPacket) {
 //                timerFlagData?.let { timerFlag ->
 //                    if (timerFlag.tickTimer.tick(timerFlag.recordTime) || ((world.isAir(player.blockPos) || world.isAir(
 //                            timerFlag.playerPos
@@ -90,7 +90,7 @@ object DisablerManager : AlwaysListening {
                     resetTimer()
                     return@safeEventListener
                 }
-                if (event.packet is PlayerPositionLookS2CPacket) {
+                if (event.packet is ClientboundPlayerPositionPacket) {
                     timerFlag.flagVL += 1
                     ChatUtil.sendMessage("[Disabler] Received")
                 }

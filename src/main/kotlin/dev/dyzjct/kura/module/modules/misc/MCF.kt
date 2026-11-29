@@ -7,7 +7,7 @@ import dev.dyzjct.kura.event.events.input.MouseClickEvent
 import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.util.chat.ChatUtil
 import dev.dyzjct.kura.util.screen.ScreenUtils.safeReturn
-import net.minecraft.entity.player.PlayerEntity
+import net.minecraft.world.entity.player.Player
 
 object MCF : Module(
     name = "MCF",
@@ -16,9 +16,9 @@ object MCF : Module(
 ) {
     init {
         safeEventListener<MouseClickEvent> {
-            val entity = mc.targetedEntity
-            if (it.button == MouseClickEvent.MouseButton.MIDDLE && it.action == MouseClickEvent.MouseAction.PRESS && entity != null && entity is PlayerEntity) {
-                if (mc.currentScreen.safeReturn()) return@safeEventListener
+            val entity = mc.crosshairPickEntity
+            if (it.button == MouseClickEvent.MouseButton.MIDDLE && it.action == MouseClickEvent.MouseAction.PRESS && entity != null && entity is Player) {
+                if (mc.gui.screen().safeReturn()) return@safeEventListener
                 val playerName = entity.name.string
                 if (FriendManager.isFriend(playerName)) {
                     FriendManager.removeFriend(playerName)

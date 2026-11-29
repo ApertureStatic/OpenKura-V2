@@ -2,7 +2,7 @@ package dev.dyzjct.kura.module.modules.misc
 
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket
+import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket
 
 object BetterEat : Module(
     name = "BetterEat",
@@ -13,7 +13,7 @@ object BetterEat : Module(
 
     init {
         onPacketSend {
-            if (it.packet is UpdateSelectedSlotC2SPacket && player.isUsingItem && switchReset) {
+            if (it.packet is ServerboundSetCarriedItemPacket && player.isUsingItem && switchReset) {
                 player.stopUsingItem()
             }
         }

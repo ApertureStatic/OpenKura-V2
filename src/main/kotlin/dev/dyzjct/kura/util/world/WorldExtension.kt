@@ -1,15 +1,15 @@
 package dev.dyzjct.kura.util.world
 
 import com.google.common.collect.Lists
-import net.minecraft.util.math.BlockPos.Mutable
-import net.minecraft.util.math.Box
-import net.minecraft.util.math.Direction
-import net.minecraft.util.math.MathHelper
-import net.minecraft.util.math.Vec3i
-import net.minecraft.world.World
+import net.minecraft.core.BlockPos.MutableBlockPos
+import net.minecraft.world.phys.AABB
+import net.minecraft.core.Direction
+import net.minecraft.util.Mth
+import net.minecraft.core.Vec3i
+import net.minecraft.world.level.Level
 
 class PooledMutableBlockPos private constructor(p_i46586_1_: Int, p_i46586_2_: Int, p_i46586_3_: Int) :
-    Mutable(p_i46586_1_, p_i46586_2_, p_i46586_3_) {
+    MutableBlockPos(p_i46586_1_, p_i46586_2_, p_i46586_3_) {
     private var released: Boolean = false
 
     companion object {
@@ -22,7 +22,7 @@ class PooledMutableBlockPos private constructor(p_i46586_1_: Int, p_i46586_2_: I
 
         @JvmStatic
         fun retain(p_185345_0_: Double, p_185345_2_: Double, p_185345_4_: Double): PooledMutableBlockPos {
-            return retain(MathHelper.floor(p_185345_0_), MathHelper.floor(p_185345_2_), MathHelper.floor(p_185345_4_))
+            return retain(Mth.floor(p_185345_0_), Mth.floor(p_185345_2_), Mth.floor(p_185345_4_))
         }
 
         @JvmStatic
@@ -82,10 +82,10 @@ class PooledMutableBlockPos private constructor(p_i46586_1_: Int, p_i46586_2_: I
     }
 }
 
-private fun World.getCollisionBoxes(
-    aabb: Box,
+private fun Level.getCollisionBoxes(
+    aabb: AABB,
     checkInvisibleEntities: Boolean,
-    collisionBoxList: MutableList<Box>?
+    collisionBoxList: MutableList<AABB>?
 ): Boolean {
     val minX = aabb.minX.toInt() - 1
     val maxX = aabb.maxX.toInt() + 1
@@ -104,7 +104,7 @@ private fun World.getCollisionBoxes(
                     val isOnBorderX = x == minX || x == maxX - 1
                     val isOnBorderZ = z == minZ || z == maxZ - 1
 
-                    if ((!isOnBorderX || !isOnBorderZ) && this.isChunkLoaded(mutableBlockPos.set(x, 64, z))) {
+                    if ((!isOnBorderX || !isOnBorderZ) && this.hasChunkAt(mutableBlockPos.set(x, 64, z))) {
                         for (y in minY until maxY) {
                             if (!isOnBorderX && !isOnBorderZ || y != maxY - 1) {
                                 mutableBlockPos.set(x, y, z)
@@ -120,28 +120,10 @@ private fun World.getCollisionBoxes(
     }
 }
 
-fun World.collidesWithAnyBlockOld(boundingBox: Box): Boolean {
-    return getCollisionBoxes(boundingBox, true, Lists.newArrayList<Box>())
+fun Level.collidesWithAnyBlockOld(boundingBox: AABB): Boolean {
+    return getCollisionBoxes(boundingBox, true, Lists.newArrayList<AABB>())
 }
 
-fun World.collidesWithAnyBlock(boundingBox: Box): Boolean {
-    val pos = Mutable()
-    for (x in MathHelper.floor(boundingBox.minX)..MathHelper.floor(boundingBox.maxX)) {
-        for (y in MathHelper.floor(boundingBox.minY)..MathHelper.floor(boundingBox.maxY)) {
-            for (z in MathHelper.floor(boundingBox.minZ)..MathHelper.floor(boundingBox.maxZ)) {
-                pos[x, y] = z
-                if (this.isSpaceEmpty(
-                        boundingBox.offset(
-                            -pos.x.toDouble(),
-                            -pos.y.toDouble(),
-                            -pos.z.toDouble()
-                        )
-                    )
-                ) {
-                    return true
-                }
-            }
-        }
-    }
-    return false
+fun Level.collidesWithAnyBlock(boundingBox: AABB): Boolean {
+    return this.getBlockCollisions(null, boundingBox).iterator().hasNext()
 }

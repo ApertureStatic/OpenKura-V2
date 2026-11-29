@@ -2,9 +2,9 @@ package dev.dyzjct.kura.module.modules.player
 
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Direction
-import net.minecraft.util.math.Vec3d
+import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
+import net.minecraft.world.phys.Vec3
 import kotlin.math.abs
 
 object HitboxDesync : Module(name = "HitboxDesync", category = Category.PLAYER) {
@@ -14,9 +14,9 @@ object HitboxDesync : Module(name = "HitboxDesync", category = Category.PLAYER) 
         onMotion {
             val f = player.horizontalFacing
             val bb = player.boundingBox
-            val center: Vec3d = bb.center
-            val offset = Vec3d(f.unitVector)
-            val fin = merge(Vec3d.of(BlockPos.ofFloored(center)).add(.5, 0.0, .5).add(offset.multiply(MAGIC_OFFSET)), f)
+            val center: Vec3 = bb.center
+            val offset = Vec3(f.unitVector)
+            val fin = merge(Vec3.of(BlockPos.containing(center)).add(.5, 0.0, .5).add(offset.multiply(MAGIC_OFFSET)), f)
             player.setPosition(
                 if (fin.x == 0.0) player.x else fin.x,
                 player.y,
@@ -26,8 +26,8 @@ object HitboxDesync : Module(name = "HitboxDesync", category = Category.PLAYER) 
         }
     }
 
-    private fun merge(a: Vec3d, facing: Direction): Vec3d {
-        return Vec3d(
+    private fun merge(a: Vec3, facing: Direction): Vec3 {
+        return Vec3(
             a.x * abs(facing.unitVector.x()),
             a.y * abs(facing.unitVector.y()),
             a.z * abs(facing.unitVector.z())

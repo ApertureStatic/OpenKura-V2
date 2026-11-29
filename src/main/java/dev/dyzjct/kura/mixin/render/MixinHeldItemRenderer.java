@@ -1,80 +1,58 @@
 package dev.dyzjct.kura.mixin.render;
 
-import dev.dyzjct.kura.mixins.IHeldItemRenderer;
-import dev.dyzjct.kura.module.modules.render.HandView;
 import dev.dyzjct.kura.event.events.render.ItemRenderEvent;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.AbstractClientPlayerEntity;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.item.HeldItemRenderer;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.Hand;
+import dev.dyzjct.kura.module.modules.render.HandView;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.world.entity.HumanoidArm;
+import org.joml.Quaternionf;
+import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
+import net.minecraft.client.renderer.state.level.PlayerRenderState;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(HeldItemRenderer.class)
-public class MixinHeldItemRenderer implements IHeldItemRenderer {
-    @Shadow
-    private ItemStack mainHand;
-    @Shadow
-    private ItemStack offHand;
-    @Shadow
-    private float equipProgressMainHand;
-    @Shadow
-    private float equipProgressOffHand;
-
-    @ModifyArg(method = "updateHeldItems", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/math/MathHelper;clamp(FFF)F", ordinal = 2), index = 0)
-    private float modifyEquipProgressMainHand(float value) {
-        if (MinecraftClient.getInstance().player == null) return 0f;
-        float f = MinecraftClient.getInstance().player.getAttackCooldownProgress(1f);
-        float modified = (HandView.INSTANCE.getOldSwing() && HandView.INSTANCE.isEnabled()) ? 1 : f * f * f;
-
-        return (showSwapping(mainHand, MinecraftClient.getInstance().player.getMainHandStack()) ? modified : 0) - equipProgressMainHand;
+@Mixin(FirstPersonHandsAndItemsRenderer.class)
+public class MixinHeldItemRenderer {
+    @Inject(method = "submitArmWithItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/item/ItemStackRenderState;submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;III)V"))
+    private void kura$beforeItemSubmit(PlayerRenderState player, FirstPersonHandsAndItemsRenderState hands, float partialTick, float pitch,
+                                        InteractionHand hand, float swing, ItemStack item, float height, PoseStack pose,
+                                        SubmitNodeCollector collector, int light, CallbackInfo info) {
+        new ItemRenderEvent(pose, hand).post();
     }
 
-    @Unique
-    private boolean showSwapping(ItemStack stack1, ItemStack stack2) {
-        return ItemStack.areEqual(stack1, stack2);
+    @WrapOperation(method = "swingArm", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(FFF)V"))
+    private void kura$scaleSwingTranslation(PoseStack pose, float x, float y, float z, Operation<Void> original) {
+        float scale = !HandView.INSTANCE.isEnabled() ? 1.0f : HandView.INSTANCE.getRotateOnly() ? 0.0f : HandView.INSTANCE.getSwingTranslate();
+        original.call(pose, x * scale, y * scale, z * scale);
     }
 
-    @Inject(method = "renderFirstPersonItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/item/HeldItemRenderer;renderItem(Lnet/minecraft/entity/LivingEntity;Lnet/minecraft/item/ItemStack;Lnet/minecraft/client/render/model/json/ModelTransformationMode;ZLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V"))
-    private void onRenderItem(AbstractClientPlayerEntity player, float tickDelta, float pitch, Hand hand, float swingProgress, ItemStack item, float equipProgress, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, CallbackInfo ci) {
-        new ItemRenderEvent(matrices, hand).post();
-    }
-
-    @Override
-    public float getEquippedProgressMainHand() {
-        return equipProgressMainHand;
-    }
-
-    @Override
-    public void setEquippedProgressMainHand(float var1) {
-        equipProgressMainHand = var1;
-    }
-
-    @Override
-    public float getEquippedProgressOffHand() {
-        return equipProgressOffHand;
-    }
-
-    @Override
-    public void setEquippedProgressOffHand(float var1) {
-        equipProgressOffHand = var1;
-    }
-
-    @Override
-    public void setItemStackMainHand(ItemStack var1) {
-        mainHand = var1;
-    }
-
-    @Override
-    public void setItemStackOffHand(ItemStack var1) {
-        offHand = var1;
+    @WrapOperation(method = "submitArmWithItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer;applyEatTransform(Lcom/mojang/blaze3d/vertex/PoseStack;FLnet/minecraft/world/entity/HumanoidArm;FI)V"))
+    private void kura$scaleEatTranslation(FirstPersonHandsAndItemsRenderer renderer, PoseStack pose, float partialTick,
+                                          HumanoidArm arm, float remaining, int duration, Operation<Void> original,
+                                          @Local(argsOnly = true, ordinal = 3) float equipHeight) {
+        float scale = !HandView.INSTANCE.isEnabled() ? 1.0f : HandView.INSTANCE.getRotateOnly() ? 0.0f : HandView.INSTANCE.getEatTranslate();
+        if (scale == 1.0f) {
+            original.call(renderer, pose, partialTick, arm, remaining, duration);
+            return;
+        }
+        // Scale displacement from the equipped pose, not just the translations before the eat rotation.
+        float x = arm == HumanoidArm.RIGHT ? 0.56f : -0.56f;
+        float y = -0.52f - 0.6f * equipHeight;
+        float z = -0.72f;
+        PoseStack animation = new PoseStack();
+        original.call(renderer, animation, partialTick, arm, remaining, duration);
+        animation.translate(x, y, z);
+        var matrix = animation.last().pose();
+        pose.translate(x + (matrix.m30() - x) * scale, y + (matrix.m31() - y) * scale, z + (matrix.m32() - z) * scale);
+        pose.rotate(matrix.getNormalizedRotation(new Quaternionf()));
+        pose.translate(-x, -y, -z); // Vanilla applies this equip offset immediately after our call.
     }
 }

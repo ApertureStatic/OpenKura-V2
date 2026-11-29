@@ -3,9 +3,9 @@ package dev.dyzjct.kura.util.world.hole
 import dev.dyzjct.kura.event.eventbus.SafeClientEvent
 import dev.dyzjct.kura.util.combat.CrystalUtils
 import dev.dyzjct.kura.util.math.toVec3d
-import net.minecraft.block.Blocks
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Box
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.AABB
 
 @Suppress("NOTHING_TO_INLINE")
 object HoleUtils {
@@ -101,20 +101,20 @@ object HoleUtils {
     )
 
     private val mutableBlockPos = ThreadLocal.withInitial {
-        BlockPos.Mutable()
+        BlockPos.MutableBlockPos()
     }
 
     fun SafeClientEvent.checkHoleM(pos: BlockPos): HoleInfo {
-        if (pos.getY() !in 1..255 || !world.isAir(pos)) return HoleInfo.empty(pos.toImmutable())
+        if (pos.y <= world.minY || pos.y >= world.maxY || !world.isEmptyBlock(pos)) return HoleInfo.empty(pos.immutable())
         val mutablePos = mutableBlockPos.get().set(pos)
 
         return checkHole1(pos, mutablePos)
             ?: checkHole2(pos, mutablePos)
             ?: checkHole4(pos, mutablePos)
-            ?: HoleInfo.empty(pos.toImmutable())
+            ?: HoleInfo.empty(pos.immutable())
     }
 
-    private inline fun SafeClientEvent.checkHole1(pos: BlockPos, mutablePos: BlockPos.Mutable): HoleInfo? {
+    private inline fun SafeClientEvent.checkHole1(pos: BlockPos, mutablePos: BlockPos.MutableBlockPos): HoleInfo? {
         if (!checkAir(holeOffsetCheck1, pos, mutablePos)) return null
 
         val type = checkSurroundPos(pos, mutablePos, surroundOffset1, HoleType.BEDROCK, HoleType.OBBY)
@@ -127,7 +127,7 @@ object HoleUtils {
             var fullyTrapped = true
 
             for (holePos in holePosArray) {
-                if (world.isAir(mutablePos.set(holePos.getX(), holePos.getY() + 2, holePos.getZ()))) {
+                if (world.isEmptyBlock(mutablePos.set(holePos.getX(), holePos.getY() + 2, holePos.getZ()))) {
                     fullyTrapped = false
                 } else {
                     trapped = true
@@ -135,9 +135,9 @@ object HoleUtils {
             }
 
             HoleInfo(
-                pos.toImmutable(),
+                pos.immutable(),
                 pos.toVec3d(0.5, 0.0, 0.5),
-                Box(pos),
+                AABB(pos),
                 holePosArray,
                 surroundOffset1.offset(pos),
                 type,
@@ -147,11 +147,11 @@ object HoleUtils {
         }
     }
 
-    private inline fun SafeClientEvent.checkHole2(pos: BlockPos, mutablePos: BlockPos.Mutable): HoleInfo? {
+    private inline fun SafeClientEvent.checkHole2(pos: BlockPos, mutablePos: BlockPos.MutableBlockPos): HoleInfo? {
         var x = true
 
-        if (!world.isAir(mutablePos.set(pos.getX() + 1, pos.getY(), pos.getZ()))) {
-            if (!world.isAir(mutablePos.set(pos.getX(), pos.getY(), pos.getZ() + 1))) return null
+        if (!world.isEmptyBlock(mutablePos.set(pos.getX() + 1, pos.getY(), pos.getZ()))) {
+            if (!world.isEmptyBlock(mutablePos.set(pos.getX(), pos.getY(), pos.getZ() + 1))) return null
             else x = false
         }
 
@@ -173,7 +173,7 @@ object HoleUtils {
             var fullyTrapped = true
 
             for (holePos in holePosArray) {
-                if (world.isAir(mutablePos.set(holePos.getX(), holePos.getY() + 2, holePos.getZ()))) {
+                if (world.isEmptyBlock(mutablePos.set(holePos.getX(), holePos.getY() + 2, holePos.getZ()))) {
                     fullyTrapped = false
                 } else {
                     trapped = true
@@ -181,15 +181,15 @@ object HoleUtils {
             }
 
             HoleInfo(
-                pos.toImmutable(),
+                pos.immutable(),
                 pos.toVec3d(centerX, 0.0, centerZ),
                 if (x) {
-                    Box(
+                    AABB(
                         pos.getX().toDouble(), pos.getY().toDouble(), pos.getZ().toDouble(),
                         pos.getX() + 2.0, pos.getY() + 1.0, pos.getZ() + 1.0
                     )
                 } else {
-                    Box(
+                    AABB(
                         pos.getX().toDouble(), pos.getY().toDouble(), pos.getZ().toDouble(),
                         pos.getX() + 1.0, pos.getY() + 1.0, pos.getZ() + 2.0
                     )
@@ -203,7 +203,7 @@ object HoleUtils {
         }
     }
 
-    private inline fun SafeClientEvent.checkHole4(pos: BlockPos, mutablePos: BlockPos.Mutable): HoleInfo? {
+    private inline fun SafeClientEvent.checkHole4(pos: BlockPos, mutablePos: BlockPos.MutableBlockPos): HoleInfo? {
         if (!checkAir(holeOffsetCheck4, pos, mutablePos)) return null
 
         val type = checkSurroundPos(pos, mutablePos, surroundOffset4, HoleType.FOUR, HoleType.FOUR)
@@ -216,7 +216,7 @@ object HoleUtils {
             var fullyTrapped = true
 
             for (holePos in holePosArray) {
-                if (world.isAir(mutablePos.set(holePos.getX(), holePos.getY() + 2, holePos.getZ()))) {
+                if (world.isEmptyBlock(mutablePos.set(holePos.getX(), holePos.getY() + 2, holePos.getZ()))) {
                     fullyTrapped = false
                 } else {
                     trapped = true
@@ -224,9 +224,9 @@ object HoleUtils {
             }
 
             HoleInfo(
-                pos.toImmutable(),
+                pos.immutable(),
                 pos.toVec3d(1.0, 0.0, 1.0),
-                Box(
+                AABB(
                     pos.getX().toDouble(), pos.getY().toDouble(), pos.getZ().toDouble(),
                     pos.getX() + 2.0, pos.getY() + 1.0, pos.getZ() + 2.0
                 ),
@@ -239,24 +239,24 @@ object HoleUtils {
         }
     }
 
-    private inline fun SafeClientEvent.checkAir(array: Array<BlockPos>, pos: BlockPos, mutablePos: BlockPos.Mutable) =
+    private inline fun SafeClientEvent.checkAir(array: Array<BlockPos>, pos: BlockPos, mutablePos: BlockPos.MutableBlockPos) =
         array.all {
-            world.isAir(mutablePos.set(pos.getX() + it.getX(), pos.getY() + it.getY(), pos.getZ() + it.getZ()))
+            world.isEmptyBlock(mutablePos.set(pos.getX() + it.getX(), pos.getY() + it.getY(), pos.getZ() + it.getZ()))
         }
 
     private inline fun Array<BlockPos>.offset(pos: BlockPos) =
         Array(this.size) {
-            pos.add(this[it])
+            pos.offset(this[it])
         }
 
     private inline fun SafeClientEvent.checkType(
         pos: BlockPos,
-        mutablePos: BlockPos.Mutable,
+        mutablePos: BlockPos.MutableBlockPos,
         expectType: HoleType,
         obbyType: HoleType,
         surroundOffset: Array<BlockPos>,
         holeOffset: Array<BlockPos>,
-        boundingBox: Box,
+        boundingBox: AABB,
         centerX: Double,
         centerZ: Double
     ): HoleInfo? {
@@ -271,7 +271,7 @@ object HoleUtils {
             var fullyTrapped = true
 
             for (holePos in holePosArray) {
-                if (world.isAir(mutablePos.set(holePos.getX(), holePos.getY() + 2, holePos.getZ()))) {
+                if (world.isEmptyBlock(mutablePos.set(holePos.getX(), holePos.getY() + 2, holePos.getZ()))) {
                     fullyTrapped = false
                 } else {
                     trapped = true
@@ -279,7 +279,7 @@ object HoleUtils {
             }
 
             HoleInfo(
-                pos.toImmutable(),
+                pos.immutable(),
                 pos.toVec3d(centerX, 0.0, centerZ),
                 boundingBox,
                 holePosArray,
@@ -291,7 +291,7 @@ object HoleUtils {
         }
     }
 
-    private inline fun SafeClientEvent.checkSurroundPos(pos: BlockPos, mutablePos: BlockPos.Mutable, surroundOffset: Array<BlockPos>, expectType: HoleType, obbyType: HoleType): HoleType {
+    private inline fun SafeClientEvent.checkSurroundPos(pos: BlockPos, mutablePos: BlockPos.MutableBlockPos, surroundOffset: Array<BlockPos>, expectType: HoleType, obbyType: HoleType): HoleType {
         var type = expectType
 
         for (offset in surroundOffset) {

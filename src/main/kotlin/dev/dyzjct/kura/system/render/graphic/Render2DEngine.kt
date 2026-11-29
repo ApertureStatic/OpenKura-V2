@@ -1,19 +1,23 @@
 package dev.dyzjct.kura.system.render.graphic
 
 import dev.dyzjct.kura.util.math.vector.Vec2f
-import com.mojang.blaze3d.systems.RenderSystem
 import dev.dyzjct.kura.util.interfaces.MinecraftWrapper
-import net.minecraft.client.gui.DrawContext
-import net.minecraft.client.render.*
-import net.minecraft.client.texture.NativeImage
-import net.minecraft.client.texture.NativeImageBackedTexture
-import net.minecraft.client.util.math.MatrixStack
-import net.minecraft.util.Identifier
-import net.minecraft.util.math.MathHelper
+import dev.dyzjct.kura.system.render.pipeline.KuraShaderPipelines
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.navigation.ScreenRectangle
+import net.minecraft.client.gui.render.TextureSetup
+import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState
+import com.mojang.blaze3d.platform.NativeImage
+import net.minecraft.client.renderer.texture.DynamicTexture
+import org.joml.Matrix3x2fStack
+import com.mojang.blaze3d.vertex.VertexConsumer
+import com.mojang.renderpearl.api.pipeline.RenderPipeline
+import net.minecraft.resources.Identifier
+import net.minecraft.util.Mth
 import org.apache.commons.lang3.RandomStringUtils
-import org.joml.Vector4f
+import org.joml.Vector2f
 import org.lwjgl.BufferUtils
-import org.lwjgl.opengl.GL11
 import java.awt.Color
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -22,57 +26,149 @@ import javax.imageio.ImageIO
 import kotlin.math.*
 
 object Render2DEngine : MinecraftWrapper {
-    fun addWindow(stack: MatrixStack, r1: Rectangle) {
-        val matrix = stack.peek().positionMatrix
-        val coord = Vector4f(r1.x, r1.y, 0f, 1f).mul(matrix)
-        val end = Vector4f(r1.x1, r1.y1, 0f, 1f).mul(matrix)
-        val r = Rectangle(min(coord.x, end.x), min(coord.y, end.y), max(coord.x, end.x), max(coord.y, end.y))
-        if (clipStack.empty()) {
-            clipStack.push(r)
-            beginScissor(r.x, r.y, r.x1, r.y1)
-        } else {
-            val lastClip = clipStack.peek()
-            val lsx = lastClip.x
-            val lsy = lastClip.y
-            val lstx = lastClip.x1
-            val lsty = lastClip.y1
-            val nsx = MathHelper.clamp(r.x, lsx, lstx)
-            val nsy = MathHelper.clamp(r.y, lsy, lsty)
-            val nstx = MathHelper.clamp(r.x1, nsx, lstx)
-            val nsty = MathHelper.clamp(r.y1, nsy, lsty)
-            clipStack.push(Rectangle(nsx, nsy, nstx, nsty))
-            beginScissor(nsx, nsy, nstx, nsty)
+    private var extractor: GuiGraphicsExtractor? = null
+    private var openWindows = 0
+    private data class GuiVertex(val x: Float, val y: Float, val color: Int, val u: Float = 0f, val v: Float = 0f)
+    internal val isExtracting: Boolean get() = extractor != null
+
+    fun extract(context: GuiGraphicsExtractor, action: Runnable) {
+        val previous = extractor
+        val previousWindows = openWindows
+        if (previous !== context) openWindows = 0
+        val clipDepth = openWindows
+        extractor = context
+        try {
+            action.run()
+        } finally {
+            try {
+                while (openWindows > clipDepth) popWindow()
+            } finally {
+                openWindows = previousWindows
+                extractor = previous
+            }
         }
     }
 
-    val clipStack = Stack<Rectangle>()
+    private fun submit(
+        matrices: Matrix3x2fStack,
+        vertices: List<GuiVertex>,
+        texture: TextureSetup? = null,
+        renderPipeline: RenderPipeline = if (texture == null) RenderPipelines.GUI else RenderPipelines.GUI_TEXTURED,
+        hasUv: Boolean = texture != null,
+        vertexZ: Float = 0f,
+        writeAttributes: ((VertexConsumer) -> Unit)? = null
+    ) {
+        val context = extractor ?: return
+        val transformed = vertices.map { vertex ->
+            val position = matrices.transformPosition(Vector2f(vertex.x, vertex.y))
+            vertex.copy(x = position.x, y = position.y)
+        }
+        if (transformed.isEmpty() || transformed.any { !it.x.isFinite() || !it.y.isFinite() }) return
+        val left = floor(transformed.minOf { it.x }).toInt()
+        val top = floor(transformed.minOf { it.y }).toInt()
+        val right = ceil(transformed.maxOf { it.x }).toInt()
+        val bottom = ceil(transformed.maxOf { it.y }).toInt()
+        val viewport = context.scissorStack.peek()
+        val bounds = ScreenRectangle(left, top, right - left, bottom - top)
+        val clippedBounds = if (viewport == null) bounds else viewport.intersection(bounds) ?: return
+        context.guiRenderState.addGuiElement(object : GuiElementRenderState {
+            override fun pipeline(): RenderPipeline = renderPipeline
+            override fun textureSetup(): TextureSetup = texture ?: TextureSetup.noTexture()
+            override fun scissorArea(): ScreenRectangle? = viewport
+            override fun bounds(): ScreenRectangle = clippedBounds
+            override fun buildVertices(consumer: VertexConsumer) {
+                for (vertex in transformed) {
+                    val item = consumer.addVertex(vertex.x, vertex.y, vertexZ).setColor(vertex.color)
+                    if (hasUv) item.setUv(vertex.u, vertex.v)
+                    writeAttributes?.invoke(item)
+                }
+            }
+        })
+    }
+
+    internal fun drawSdfQuad(
+        matrices: Matrix3x2fStack,
+        centerX: Float, centerY: Float, extentX: Float, extentY: Float,
+        topLeft: Float, topRight: Float, bottomRight: Float, bottomLeft: Float,
+        fillArgb: Int, borderArgb: Int, softnessOrStroke: Float, opacity: Float
+    ) {
+        fun corner(localX: Float, localY: Float) = GuiVertex(centerX + localX, centerY + localY, fillArgb, localX, localY)
+        val bottomRightHalf = java.lang.Float.floatToFloat16(bottomRight).toInt()
+        val bottomLeftHalf = java.lang.Float.floatToFloat16(bottomLeft).toInt()
+        submit(matrices, listOf(
+            corner(-extentX, -extentY), corner(-extentX, extentY),
+            corner(extentX, extentY), corner(extentX, -extentY)
+        ), renderPipeline = KuraShaderPipelines.GUI_SDF_ROUND, hasUv = true, vertexZ = softnessOrStroke) { vertex ->
+            vertex.setUv1(borderArgb and 0xffff, borderArgb ushr 16)
+                .setUv2(bottomRightHalf, bottomLeftHalf)
+                .setUv3(topLeft, topRight)
+                .setLineWidth(opacity)
+        }
+    }
+
+    fun drawParticleBackground(matrices: Matrix3x2fStack, width: Float, height: Float, mouseX: Float, mouseY: Float, color: Int) {
+        if (width <= 0f || height <= 0f) return
+        val u = (mouseX / width).coerceIn(0f, 1f)
+        val v = (mouseY / height).coerceIn(0f, 1f)
+        submit(
+            matrices,
+            listOf(GuiVertex(0f, 0f, color, u, v), GuiVertex(0f, height, color, u, v),
+                GuiVertex(width, height, color, u, v), GuiVertex(width, 0f, color, u, v)),
+            renderPipeline = KuraShaderPipelines.GUI_PARTICLES,
+            hasUv = true
+        )
+    }
+
+    fun renderTriangles(matrices: Matrix3x2fStack, vertices: List<Pair<Vec2f, Int>>, strip: Boolean = false) {
+        if (vertices.size < 3) return
+        submit(matrices, buildList {
+            fun addVertex(index: Int) {
+                val (position, color) = vertices[index]
+                add(GuiVertex(position.x, position.y, color))
+            }
+            for (index in 1 until vertices.lastIndex) {
+                addVertex(if (strip && index % 2 == 0) index else if (strip) index - 1 else 0)
+                addVertex(if (strip && index % 2 == 0) index - 1 else index)
+                addVertex(index + 1)
+                addVertex(index + 1)
+            }
+        })
+    }
+
+    fun renderQuads(matrices: Matrix3x2fStack, vertices: List<Pair<Vec2f, Int>>) {
+        if (vertices.isEmpty() || vertices.size % 4 != 0) return
+        submit(matrices, vertices.map { (position, color) -> GuiVertex(position.x, position.y, color) })
+    }
+
+    fun addWindow(stack: Matrix3x2fStack, r1: Rectangle) {
+        val context = extractor ?: return
+        val corners = listOf(
+            Vector2f(r1.x, r1.y), Vector2f(r1.x1, r1.y),
+            Vector2f(r1.x, r1.y1), Vector2f(r1.x1, r1.y1)
+        ).map { stack.transformPosition(it) }
+        context.pose().pushMatrix()
+        try {
+            context.pose().identity()
+            context.enableScissor(
+                floor(corners.minOf { it.x }).toInt(), floor(corners.minOf { it.y }).toInt(),
+                ceil(corners.maxOf { it.x }).toInt(), ceil(corners.maxOf { it.y }).toInt()
+            )
+            openWindows++
+        } finally {
+            context.pose().popMatrix()
+        }
+    }
 
     @JvmStatic
     fun popWindow() {
-        clipStack.pop()
-        if (clipStack.empty()) {
-            endScissor()
-        } else {
-            val r = clipStack.peek()
-            beginScissor(r.x, r.y, r.x1, r.y1)
-        }
-    }
-
-    fun beginScissor(x: Float, y: Float, endX: Float, endY: Float) {
-        val scale = mc.window.scaleFactor
-        val left = floor(x * scale).toInt().coerceIn(0, mc.window.framebufferWidth)
-        val right = ceil(endX * scale).toInt().coerceIn(left, mc.window.framebufferWidth)
-        val top = floor(y * scale).toInt().coerceIn(0, mc.window.framebufferHeight)
-        val bottom = ceil(endY * scale).toInt().coerceIn(top, mc.window.framebufferHeight)
-        RenderSystem.enableScissor(left, mc.window.framebufferHeight - bottom, right - left, bottom - top)
-    }
-
-    fun endScissor() {
-        RenderSystem.disableScissor()
+        val context = extractor ?: return
+        check(openWindows > 0)
+        openWindows--
+        context.disableScissor()
     }
 
     @JvmStatic
-    fun addWindow(stack: MatrixStack, x: Float, y: Float, x1: Float, y1: Float, animationFactor: Double) {
+    fun addWindow(stack: Matrix3x2fStack, x: Float, y: Float, x1: Float, y1: Float, animationFactor: Double) {
         val h = max(0f, y1 - y)
         val h2 = (h * 0.5 * (1.0 - animationFactor.coerceIn(0.0, 1.0))).toFloat()
         val y3 = y + h2
@@ -87,34 +183,28 @@ object Render2DEngine : MinecraftWrapper {
         addWindow(stack, Rectangle(x, y3, x4, y4))
     }
 
-    fun drawTexture(context: DrawContext, icon: Identifier, x: Int, y: Int, width: Int, height: Int) {
-        RenderSystem.enableBlend()
-        RenderSystem.defaultBlendFunc()
-        try {
-            context.drawTexture(icon, x, y, 0f, 0f, width, height, width, height)
-        } finally {
-            RenderSystem.disableBlend()
-        }
+    fun drawTexture(context: GuiGraphicsExtractor, icon: Identifier, x: Int, y: Int, width: Int, height: Int) {
+        context.blit(RenderPipelines.GUI_TEXTURED, icon, x, y, 0f, 0f, width, height, width, height)
     }
 
-    fun drawQuad(matrices: MatrixStack, left: Float, top: Float, right: Float, bottom: Float, color: Int) {
+    fun drawQuad(matrices: Matrix3x2fStack, left: Float, top: Float, right: Float, bottom: Float, color: Int) {
         renderQuad(matrices, left, top, right, bottom, color, color, color, color)
     }
 
-    fun drawQuad(matrices: MatrixStack, left: Float, top: Float, right: Float, bottom: Float, color: Color) {
+    fun drawQuad(matrices: Matrix3x2fStack, left: Float, top: Float, right: Float, bottom: Float, color: Color) {
         drawQuad(matrices, left, top, right, bottom, color.rgb)
     }
 
-    fun drawRect(matrices: MatrixStack, x: Float, y: Float, width: Float, height: Float, color: Int) {
+    fun drawRect(matrices: Matrix3x2fStack, x: Float, y: Float, width: Float, height: Float, color: Int) {
         drawQuad(matrices, x, y, x + width, y + height, color)
     }
 
-    fun drawRect(matrices: MatrixStack, x: Float, y: Float, width: Float, height: Float, color: Color) {
+    fun drawRect(matrices: Matrix3x2fStack, x: Float, y: Float, width: Float, height: Float, color: Color) {
         drawRect(matrices, x, y, width, height, color.rgb)
     }
 
     fun drawQuadHorizontalGradient(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         left: Double,
         top: Double,
         right: Double,
@@ -134,7 +224,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun drawQuadHorizontalGradient(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         left: Double,
         top: Double,
         right: Double,
@@ -148,13 +238,13 @@ object Render2DEngine : MinecraftWrapper {
             top.toFloat(),
             right.toFloat(),
             bottom.toFloat(),
-            Color(startColor),
-            Color(endColor)
+            Color(startColor, true),
+            Color(endColor, true)
         )
     }
 
     fun drawQuadHorizontalGradient(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         left: Float,
         top: Float,
         right: Float,
@@ -166,7 +256,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun drawQuadHorizontalGradient(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         left: Float,
         top: Float,
         right: Float,
@@ -178,7 +268,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun drawQuadVerticalGradient(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         left: Double,
         top: Double,
         right: Double,
@@ -198,7 +288,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun drawQuadVerticalGradient(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         left: Double,
         top: Double,
         right: Double,
@@ -218,7 +308,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun drawQuadVerticalGradient(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         left: Float,
         top: Float,
         right: Float,
@@ -230,7 +320,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun drawQuadVerticalGradient(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         left: Float,
         top: Float,
         right: Float,
@@ -242,7 +332,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun drawRectBlurredShadow(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         x: Float,
         y: Float,
         width: Float,
@@ -254,7 +344,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun drawRectBlurredShadow(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         x: Float,
         y: Float,
         width: Float,
@@ -266,7 +356,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun drawRectGradientBlurredShadow(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         x: Float,
         y: Float,
         width: Float,
@@ -292,7 +382,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun drawRectGradientBlurredShadow(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         x: Float,
         y: Float,
         width: Float,
@@ -318,7 +408,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun horizontalGradient(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         x1: Double,
         y1: Double,
         x2: Double,
@@ -330,7 +420,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun verticalGradient(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         left: Double,
         top: Double,
         right: Double,
@@ -342,18 +432,9 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun drawRectDumbWay(
-        matrices: MatrixStack, x: Float, y: Float, x1: Float, y1: Float, c1: Color, c2: Color, c3: Color, c4: Color
+        matrices: Matrix3x2fStack, x: Float, y: Float, x1: Float, y1: Float, c1: Color, c2: Color, c3: Color, c4: Color
     ) {
-        val matrix = matrices.peek().positionMatrix
-        setupRender()
-        RenderSystem.setShader { GameRenderer.getPositionColorProgram() }
-        val bufferBuilder = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR)
-        bufferBuilder.vertex(matrix, x, y1, 0.0f).color(c1.rgb)
-        bufferBuilder.vertex(matrix, x1, y1, 0.0f).color(c2.rgb)
-        bufferBuilder.vertex(matrix, x1, y, 0.0f).color(c3.rgb)
-        bufferBuilder.vertex(matrix, x, y, 0.0f).color(c4.rgb)
-        BufferRenderer.drawWithGlobalProgram(bufferBuilder.end())
-        endRender()
+        renderQuad(matrices, x, y, x1, y1, c4.rgb, c1.rgb, c3.rgb, c2.rgb)
     }
 
 
@@ -372,14 +453,15 @@ object Render2DEngine : MinecraftWrapper {
         try {
             val data = BufferUtils.createByteBuffer(content.size).put(content).also { it.flip() }
             val image = NativeImage.read(data)
-            mc.execute { mc.textureManager.registerTexture(identifier, NativeImageBackedTexture(image)) }
+            mc.execute { mc.textureManager.register(identifier, DynamicTexture({ identifier.toString() }, image)) }
         } catch (e: Exception) {
             e.printStackTrace()
         }
     }
 
     fun renderTexture(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
+        texture: Identifier,
         x: Double,
         y: Double,
         width: Double,
@@ -393,6 +475,7 @@ object Render2DEngine : MinecraftWrapper {
     ) {
         renderTextureRect(
             matrices,
+            texture,
             x.toFloat(),
             y.toFloat(),
             width.toFloat(),
@@ -407,63 +490,24 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun drawElipse(x: Float, y: Float, rx: Float, ry: Float, start: Float, end: Float, radius: Float, color: Color) {
-        var start = start
-        var end = end
-        if (start > end) {
-            val endOffset = end
-            end = start
-            start = endOffset
+        if (rx == 0f || ry == 0f || !start.isFinite() || !end.isFinite()) return
+        val first = min(start, end)
+        val last = max(start, end)
+        val steps = ceil((last - first) / 4f).toInt().coerceIn(1, 360)
+        val vertices = (0..steps).map { index ->
+            val angle = Math.toRadians((first + (last - first) * index / steps).toDouble())
+            Vec2f(x + cos(angle).toFloat() * radius / ry, y + sin(angle).toFloat() * radius / rx) to color.rgb
         }
-        RenderSystem.enableBlend()
-        RenderSystem.setShader { GameRenderer.getPositionColorProgram() }
-        val tessellator = Tessellator.getInstance()
-        val bufferBuilder = tessellator.begin(VertexFormat.DrawMode.DEBUG_LINE_STRIP, VertexFormats.POSITION_COLOR)
-        RenderSystem.lineWidth(100f)
-        setupRender()
-        var i = start
-        while (i <= end) {
-            val cos = cos(i * Math.PI / 180).toFloat() * (radius / ry)
-            val sin = sin(i * Math.PI / 180).toFloat() * (radius / rx)
-            bufferBuilder.vertex(x + cos, y + sin, 0.0f)
-                .color(color.red, color.green, color.blue, color.alpha)
-            i += 4f
-        }
-        BufferRenderer.drawWithGlobalProgram(bufferBuilder.end())
-        RenderSystem.lineWidth(1f)
-        RenderSystem.disableBlend()
-        endRender()
+        renderLineStrip(Matrix3x2fStack(16), vertices, 1f)
     }
 
     fun drawElipseSync(
         x: Float, y: Float, rx: Float, ry: Float, start0: Float, end0: Float, radius: Float, color: Color
     ) {
-        var start = start0
-        var end = end0
-        if (start > end) {
-            val endOffset = end
-            end = start
-            start = endOffset
-        }
-        RenderSystem.enableBlend()
-        RenderSystem.setShader { GameRenderer.getPositionColorProgram() }
-        val tessellator = Tessellator.getInstance()
-        val bufferBuilder = tessellator.begin(VertexFormat.DrawMode.DEBUG_LINE_STRIP, VertexFormats.POSITION_COLOR)
-        RenderSystem.lineWidth(100f)
-        setupRender()
-        var i = start
-        while (i <= end) {
-            val cos = cos(i * Math.PI / 180).toFloat() * (radius / ry)
-            val sin = sin(i * Math.PI / 180).toFloat() * (radius / rx)
-            bufferBuilder.vertex(x + cos, y + sin, 0.0f).color(color.rgb)
-            i += 4f
-        }
-        BufferRenderer.drawWithGlobalProgram(bufferBuilder.end())
-        RenderSystem.lineWidth(1f)
-        RenderSystem.disableBlend()
-        endRender()
+        drawElipse(x, y, rx, ry, start0, end0, radius, color)
     }
 
-    fun drawRound(matrices: MatrixStack, x: Float, y: Float, width: Float, height: Float, radius: Float, color: Color) {
+    fun drawRound(matrices: Matrix3x2fStack, x: Float, y: Float, width: Float, height: Float, radius: Float, color: Color) {
         renderRoundedQuad(
             matrices,
             color,
@@ -472,12 +516,12 @@ object Render2DEngine : MinecraftWrapper {
             (width + x).toDouble(),
             (height + y).toDouble(),
             radius.toDouble(),
-            4.0
+            14.0
         )
     }
 
     fun drawRoundD(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         x: Double,
         y: Double,
         width: Double,
@@ -485,11 +529,11 @@ object Render2DEngine : MinecraftWrapper {
         radius: Float,
         color: Color
     ) {
-        renderRoundedQuad(matrices, color, x, y, width + x, height + y, radius.toDouble(), 4.0)
+        renderRoundedQuad(matrices, color, x, y, width + x, height + y, radius.toDouble(), 14.0)
     }
 
     fun drawRoundDoubleColor(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         x: Double,
         y: Double,
         width: Double,
@@ -498,11 +542,11 @@ object Render2DEngine : MinecraftWrapper {
         color: Color,
         color2: Color
     ) {
-        renderRoundedQuad(matrices, color, color2, x, y, width + x, height + y, radius.toDouble(), 4.0)
+        renderRoundedQuad(matrices, color, color2, x, y, width + x, height + y, radius.toDouble(), 14.0)
     }
 
     fun renderRoundedQuad(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         c: Color,
         fromX: Double,
         fromY: Double,
@@ -517,7 +561,7 @@ object Render2DEngine : MinecraftWrapper {
             fromY.toFloat(),
             toX.toFloat(),
             toY.toFloat(),
-            radius.toInt(),
+            radius.toFloat(),
             samples.toInt(),
             c.rgb,
             c.rgb,
@@ -527,7 +571,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun renderRoundedQuad(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         c: Color,
         c2: Color,
         fromX: Double,
@@ -543,7 +587,7 @@ object Render2DEngine : MinecraftWrapper {
             fromY.toFloat(),
             toX.toFloat(),
             toY.toFloat(),
-            radius.toInt(),
+            radius.toFloat(),
             samples.toInt(),
             c.rgb,
             c.rgb,
@@ -554,7 +598,7 @@ object Render2DEngine : MinecraftWrapper {
 
     // -------------------- Render --------------------
     fun renderQuad(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         left: Float,
         top: Float,
         right: Float,
@@ -564,20 +608,14 @@ object Render2DEngine : MinecraftWrapper {
         rightTopColor: Int,
         rightBottomColor: Int
     ) {
-        val matrix = matrices.peek().positionMatrix
-        setupRender()
-        RenderSystem.setShader(GameRenderer::getPositionColorProgram)
-        val bufferBuilder = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR)
-        bufferBuilder.vertex(matrix, left, top, 0.0f).color(leftTopColor)
-        bufferBuilder.vertex(matrix, left, bottom, 0.0f).color(leftBottomColor)
-        bufferBuilder.vertex(matrix, right, bottom, 0.0f).color(rightBottomColor)
-        bufferBuilder.vertex(matrix, right, top, 0.0f).color(rightTopColor)
-        BufferRenderer.drawWithGlobalProgram(bufferBuilder.end())
-        endRender()
+        submit(matrices, listOf(
+            GuiVertex(left, top, leftTopColor), GuiVertex(left, bottom, leftBottomColor),
+            GuiVertex(right, bottom, rightBottomColor), GuiVertex(right, top, rightTopColor)
+        ))
     }
 
     fun renderRect(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         x: Float,
         y: Float,
         width: Float,
@@ -601,7 +639,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun renderQuadRound(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         left: Float,
         top: Float,
         right: Float,
@@ -613,13 +651,51 @@ object Render2DEngine : MinecraftWrapper {
         rightTopColor: Int,
         rightBottomColor: Int
     ) {
+        renderQuadRound(
+            matrices,
+            left,
+            top,
+            right,
+            bottom,
+            radius.toFloat(),
+            samples,
+            leftTopColor,
+            leftBottomColor,
+            rightTopColor,
+            rightBottomColor
+        )
+    }
+
+    fun renderQuadRound(
+        matrices: Matrix3x2fStack,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        radius: Float,
+        samples: Int,
+        leftTopColor: Int,
+        leftBottomColor: Int,
+        rightTopColor: Int,
+        rightBottomColor: Int
+    ) {
         if (right <= left || bottom <= top) return
-        val radius = radius.toFloat().coerceIn(0f, min(right - left, bottom - top) * 0.5f)
+        if (leftTopColor == leftBottomColor && leftTopColor == rightTopColor && leftTopColor == rightBottomColor) {
+            dev.dyzjct.kura.system.render.m3.M3Shapes.drawRoundedRect(
+                matrices,
+                left,
+                top,
+                right - left,
+                bottom - top,
+                radius,
+                Color(leftTopColor, true),
+                samples
+            )
+            return
+        }
+        val radius = radius.coerceIn(0f, min(right - left, bottom - top) * 0.5f)
         val steps = samples.coerceIn(1, 90)
-        val matrix = matrices.peek().positionMatrix
-        setupRender()
-        RenderSystem.setShader(GameRenderer::getPositionColorProgram)
-        val bufferBuilder = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_FAN, VertexFormats.POSITION_COLOR)
+        val vertices = ArrayList<Pair<Vec2f, Int>>(4 * (steps + 1))
         val map = arrayOf(
             floatArrayOf(right - radius, bottom - radius),
             floatArrayOf(right - radius, top + radius),
@@ -632,17 +708,15 @@ object Render2DEngine : MinecraftWrapper {
             val currentColor = colorMap[i]
             for (step in 0..steps) {
                 val angle = Math.toRadians(i * 90.0 + step * 90.0 / steps).toFloat()
-                bufferBuilder.vertex(matrix, current[0] + sin(angle) * radius, current[1] + cos(angle) * radius, 0f)
-                    .color(currentColor)
+                vertices.add(Vec2f(current[0] + sin(angle) * radius, current[1] + cos(angle) * radius) to currentColor)
             }
         }
 
-        BufferRenderer.drawWithGlobalProgram(bufferBuilder.end())
-        endRender()
+        renderTriangles(matrices, vertices)
     }
 
     fun renderRectRound(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         x: Float,
         y: Float,
         width: Float,
@@ -672,7 +746,7 @@ object Render2DEngine : MinecraftWrapper {
     private val shadowCache = LinkedHashMap<Triple<Int, Int, Int>, BlurredShadow>(16, 0.75f, true)
 
     fun renderQuadBlurredShadow(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         left: Float,
         top: Float,
         right: Float,
@@ -699,14 +773,12 @@ object Render2DEngine : MinecraftWrapper {
         }
         if (shadowCache.size > 128) {
             val iterator = shadowCache.entries.iterator()
-            mc.textureManager.destroyTexture(iterator.next().value.id)
+            retiredShadows.add(iterator.next().value.id)
             iterator.remove()
         }
-        shadow.bind()
-        RenderSystem.defaultBlendFunc()
-        RenderSystem.enableBlend()
         renderTextureQuad(
             matrices,
+            shadow.id,
             left - blurRadius,
             top - blurRadius,
             right + blurRadius,
@@ -722,11 +794,17 @@ object Render2DEngine : MinecraftWrapper {
             rightTopColor,
             rightBottomColor
         )
-        RenderSystem.disableBlend()
+    }
+
+    private val retiredShadows = ArrayList<Identifier>()
+
+    fun endFrame() {
+        retiredShadows.forEach(mc.textureManager::release)
+        retiredShadows.clear()
     }
 
     fun renderRectBlurredShadow(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         x: Float,
         y: Float,
         width: Float,
@@ -752,7 +830,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun renderLine(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         fromX: Float,
         fromY: Float,
         toX: Float,
@@ -761,35 +839,35 @@ object Render2DEngine : MinecraftWrapper {
         fromColor: Int,
         toColor: Int
     ) {
-        val matrix = matrices.peek().positionMatrix
-        setupRender()
-        RenderSystem.defaultBlendFunc()
-        RenderSystem.setShader(GameRenderer::getPositionColorProgram)
-        RenderSystem.lineWidth(lineWidth)
-        val bufferBuilder = Tessellator.getInstance().begin(VertexFormat.DrawMode.DEBUG_LINES, VertexFormats.POSITION_COLOR)
-        bufferBuilder.vertex(matrix, fromX, fromY, 0f).color(fromColor)
-        bufferBuilder.vertex(matrix, toX, toY, 0f).color(toColor)
-        BufferRenderer.drawWithGlobalProgram(bufferBuilder.end())
-        endRender()
+        renderLineStrip(matrices, listOf(Vec2f(fromX, fromY) to fromColor, Vec2f(toX, toY) to toColor), lineWidth)
     }
 
-    fun renderLineStrip(matrices: MatrixStack, positionsAndColors: Map<Vec2f, Int>, lineWidth: Float) {
-        if (positionsAndColors.size < 2 || lineWidth <= 0f) return
-        val matrix = matrices.peek().positionMatrix
-        setupRender()
-        RenderSystem.defaultBlendFunc()
-        RenderSystem.setShader(GameRenderer::getPositionColorProgram)
-        RenderSystem.lineWidth(lineWidth)
-        val bufferBuilder = Tessellator.getInstance().begin(VertexFormat.DrawMode.DEBUG_LINE_STRIP, VertexFormats.POSITION_COLOR)
-        for ((pos, color) in positionsAndColors) {
-            bufferBuilder.vertex(matrix, pos.x, pos.y, 0f).color(color)
-        }
-        BufferRenderer.drawWithGlobalProgram(bufferBuilder.end())
-        endRender()
+    fun renderLineStrip(matrices: Matrix3x2fStack, positionsAndColors: Map<Vec2f, Int>, lineWidth: Float) {
+        renderLineStrip(matrices, positionsAndColors.entries.map { it.key to it.value }, lineWidth)
+    }
+
+    fun renderLineStrip(matrices: Matrix3x2fStack, positionsAndColors: List<Pair<Vec2f, Int>>, lineWidth: Float) {
+        if (positionsAndColors.size < 2 || !lineWidth.isFinite() || lineWidth <= 0f) return
+        submit(matrices, buildList {
+            for (index in 1 until positionsAndColors.size) {
+                val (start, startColor) = positionsAndColors[index - 1]
+                val (end, endColor) = positionsAndColors[index]
+                val dx = end.x - start.x
+                val dy = end.y - start.y
+                val length = hypot(dx, dy)
+                if (!length.isFinite() || length == 0f) continue
+                val normalX = -dy / length * lineWidth * 0.5f
+                val normalY = dx / length * lineWidth * 0.5f
+                add(GuiVertex(start.x - normalX, start.y - normalY, startColor))
+                add(GuiVertex(start.x + normalX, start.y + normalY, startColor))
+                add(GuiVertex(end.x + normalX, end.y + normalY, endColor))
+                add(GuiVertex(end.x - normalX, end.y - normalY, endColor))
+            }
+        })
     }
 
     fun renderQuadLine(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         left: Float,
         top: Float,
         right: Float,
@@ -800,18 +878,18 @@ object Render2DEngine : MinecraftWrapper {
         rightTopColor: Int,
         rightBottomColor: Int
     ) {
-        val arrayQuad = mapOf(
+        val arrayQuad = listOf(
             Vec2f(left, top) to leftTopColor,
             Vec2f(left, bottom) to leftBottomColor,
             Vec2f(right, bottom) to rightBottomColor,
             Vec2f(right, top) to rightTopColor,
+            Vec2f(left, top) to leftTopColor,
         )
         renderLineStrip(matrices, arrayQuad, lineWidth)
-        renderLine(matrices, left, top, right, top, lineWidth, leftTopColor, rightTopColor)
     }
 
     fun renderRectLine(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         x: Float,
         y: Float,
         width: Float,
@@ -837,7 +915,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun renderQuadRoundLine(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         left: Float,
         top: Float,
         right: Float,
@@ -853,7 +931,7 @@ object Render2DEngine : MinecraftWrapper {
         if (right <= left || bottom <= top || !samples.isFinite()) return
         val radius = radius.coerceIn(0f, min(right - left, bottom - top) * 0.5f)
         val steps = samples.toInt().coerceIn(1, 90)
-        val renderMap = mutableMapOf<Vec2f, Int>()
+        val renderPoints = ArrayList<Pair<Vec2f, Int>>(4 * (steps + 1) + 1)
         val map = arrayOf(
             floatArrayOf(right - radius, bottom - radius),
             floatArrayOf(right - radius, top + radius),
@@ -867,25 +945,16 @@ object Render2DEngine : MinecraftWrapper {
 
             for (step in 0..steps) {
                 val angle = Math.toRadians(i * 90.0 + step * 90.0 / steps).toFloat()
-                renderMap[Vec2f(current[0] + sin(angle) * radius, current[1] + cos(angle) * radius)] = currentColor
+                renderPoints.add(Vec2f(current[0] + sin(angle) * radius, current[1] + cos(angle) * radius) to currentColor)
             }
         }
+        renderPoints.add(renderPoints.first())
 
-        renderLineStrip(matrices, renderMap, lineWidth)
-        renderLine(
-            matrices,
-            left + radius,
-            bottom,
-            right - radius,
-            bottom,
-            lineWidth,
-            leftBottomColor,
-            rightBottomColor
-        )
+        renderLineStrip(matrices, renderPoints, lineWidth)
     }
 
     fun renderRectRoundLine(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         x: Float,
         y: Float,
         width: Float,
@@ -915,7 +984,8 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun renderTextureQuad(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
+        texture: Identifier,
         left: Float,
         top: Float,
         right: Float,
@@ -931,21 +1001,21 @@ object Render2DEngine : MinecraftWrapper {
         rightTopColor: Int,
         rightBottomColor: Int
     ) {
-        val matrix = matrices.peek().positionMatrix
-        setupRender()
-        RenderSystem.setShader { GameRenderer.getPositionTexColorProgram() }
-        val bufferBuilder = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR)
-        bufferBuilder.vertex(matrix, left, top, 0f).texture(u / textureWidth, v / textureHeight).color(leftTopColor)
-        bufferBuilder.vertex(matrix, left, bottom, 0f).texture(u / textureWidth, (v + regionHeight) / textureHeight).color(leftBottomColor)
-        bufferBuilder.vertex(matrix, right, bottom, 0f)
-            .texture((u + regionWidth) / textureWidth, (v + regionHeight) / textureHeight).color(rightBottomColor)
-        bufferBuilder.vertex(matrix, right, top, 0f).texture((u + regionWidth) / textureWidth, v / textureHeight).color(rightTopColor)
-        BufferRenderer.drawWithGlobalProgram(bufferBuilder.end())
-        endRender()
+        if (extractor == null || textureWidth <= 0f || textureHeight <= 0f) return
+        val atlas = mc.textureManager.getTexture(texture)
+        val u0 = u / textureWidth
+        val u1 = (u + regionWidth) / textureWidth
+        val v0 = v / textureHeight
+        val v1 = (v + regionHeight) / textureHeight
+        submit(matrices, listOf(
+            GuiVertex(left, top, leftTopColor, u0, v0), GuiVertex(left, bottom, leftBottomColor, u0, v1),
+            GuiVertex(right, bottom, rightBottomColor, u1, v1), GuiVertex(right, top, rightTopColor, u1, v0)
+        ), TextureSetup.singleTexture(atlas.textureView, atlas.sampler))
     }
 
     fun renderTextureQuad(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
+        texture: Identifier,
         left: Float,
         top: Float,
         right: Float,
@@ -960,6 +1030,7 @@ object Render2DEngine : MinecraftWrapper {
         val white = Color.WHITE.rgb
         renderTextureQuad(
             matrices,
+            texture,
             left,
             top,
             right,
@@ -978,7 +1049,8 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun renderTextureRect(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
+        texture: Identifier,
         x: Float,
         y: Float,
         width: Float,
@@ -996,6 +1068,7 @@ object Render2DEngine : MinecraftWrapper {
     ) {
         renderTextureQuad(
             matrices,
+            texture,
             x,
             y,
             x + width,
@@ -1014,7 +1087,8 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun renderTextureRect(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
+        texture: Identifier,
         x: Float,
         y: Float,
         width: Float,
@@ -1028,6 +1102,7 @@ object Render2DEngine : MinecraftWrapper {
     ) {
         renderTextureQuad(
             matrices,
+            texture,
             x,
             y,
             x + width,
@@ -1041,27 +1116,7 @@ object Render2DEngine : MinecraftWrapper {
         )
     }
 
-    fun setupRender() {
-        RenderSystem.enableBlend()
-        RenderSystem.defaultBlendFunc()
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
-    }
-
-    fun endRender() {
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
-        RenderSystem.lineWidth(1f)
-        RenderSystem.disableBlend()
-    }
-
     // -------------------- Utils --------------------
-
-    fun setShaderColor(color: Int) {
-        val a = (color shr 24 and 255).toFloat() / 255.0f
-        val r = (color shr 16 and 255).toFloat() / 255.0f
-        val g = (color shr 8 and 255).toFloat() / 255.0f
-        val b = (color and 255).toFloat() / 255.0f
-        RenderSystem.setShaderColor(r, g, b, a)
-    }
 
 
     fun isHovered(mouseX: Double, mouseY: Double, x: Double, y: Double, width: Double, height: Double): Boolean {
@@ -1087,7 +1142,7 @@ object Render2DEngine : MinecraftWrapper {
 
     fun TwoColoreffect(cl1: Color, cl2: Color, speed: Double): Color {
         val thing = speed / 4.0 % 1.0
-        val `val` = MathHelper.clamp(sin(Math.PI * 6 * thing).toFloat() / 2.0f + 0.5f, 0.0f, 1.0f)
+        val `val` = Mth.clamp(sin(Math.PI * 6 * thing).toFloat() / 2.0f + 0.5f, 0.0f, 1.0f)
         return Color(
             lerp(cl1.red.toFloat() / 255.0f, cl2.red.toFloat() / 255.0f, `val`),
             lerp(cl1.green.toFloat() / 255.0f, cl2.green.toFloat() / 255.0f, `val`),
@@ -1298,7 +1353,7 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     fun drawRectGradient(
-        matrices: MatrixStack,
+        matrices: Matrix3x2fStack,
         x: Float,
         y: Float,
         width: Float,
@@ -1312,14 +1367,11 @@ object Render2DEngine : MinecraftWrapper {
     }
 
     class BlurredShadow(bufferedImage: BufferedImage) {
-        var id = Texture("texture/remote/" + RandomStringUtils.randomAlphanumeric(16))
+        val id = Texture("texture/remote/" + RandomStringUtils.randomAlphanumeric(16))
 
         init {
             registerBufferedImageTexture(id, bufferedImage)
         }
 
-        fun bind() {
-            RenderSystem.setShaderTexture(0, id)
-        }
     }
 }

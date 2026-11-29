@@ -7,7 +7,12 @@ class CommandExecutor(
     private val block: CommandExecutor.() -> Unit
 ) {
     fun <T> Argument<T>.value(): T {
-        return this.convertToType(args[this.index]) ?: throw Exception("Convert type error!")
+        val raw = if (this is GreedyAnyArgument) {
+            args.drop(this.index).joinToString(" ")
+        } else {
+            args[this.index]
+        }
+        return this.convertToType(raw) ?: throw Exception("Convert type error!")
     }
 
     fun Argument<*>.originValue(): String {

@@ -1,12 +1,12 @@
 package dev.dyzjct.kura.gui.clickgui.render
 
 import dev.dyzjct.kura.gui.clickgui.DefaultDrawDelegate
-import net.minecraft.client.util.math.MatrixStack
+import org.joml.Matrix3x2fStack
 import java.awt.Color
 
 interface DrawDelegate {
     fun drawReact(
-        matrixStack: MatrixStack,
+        matrixStack: Matrix3x2fStack,
         x: Float,
         y: Float,
         width: Float,
@@ -15,7 +15,7 @@ interface DrawDelegate {
     )
 
     fun drawRoundRect(
-        matrixStack: MatrixStack,
+        matrixStack: Matrix3x2fStack,
         x: Float,
         y: Float,
         width: Float,
@@ -25,7 +25,7 @@ interface DrawDelegate {
     )
 
     fun drawOutlineRect(
-        matrixStack: MatrixStack,
+        matrixStack: Matrix3x2fStack,
         x: Float,
         y: Float,
         width: Float,
@@ -35,7 +35,7 @@ interface DrawDelegate {
     )
 
     fun drawOutlineRoundRect(
-        matrixStack: MatrixStack,
+        matrixStack: Matrix3x2fStack,
         x: Float,
         y: Float,
         width: Float,
@@ -47,7 +47,7 @@ interface DrawDelegate {
     )
 
     fun drawText(
-        matrixStack: MatrixStack,
+        matrixStack: Matrix3x2fStack,
         text: String,
         x: Float,
         y: Float,

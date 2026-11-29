@@ -1,90 +1,45 @@
 package dev.dyzjct.kura.mixin;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import dev.dyzjct.kura.Kura;
 import dev.dyzjct.kura.event.events.RunGameLoopEvent;
 import dev.dyzjct.kura.event.events.TickEvent;
-import dev.dyzjct.kura.event.events.screen.GuiScreenEvent;
-import dev.dyzjct.kura.gui.screen.MainMenuScreen;
-import dev.dyzjct.kura.gui.screen.NewMainMenuScreen;
+import dev.dyzjct.kura.gui.clickgui.ClickGuiScreen;
+import dev.dyzjct.kura.gui.clickgui.HudEditorScreen;
 import dev.dyzjct.kura.manager.FileManager;
-import dev.dyzjct.kura.module.AbstractModule;
-import dev.dyzjct.kura.module.modules.client.MainMenu;
+import dev.dyzjct.kura.module.ModuleManager;
 import dev.dyzjct.kura.system.render.newfont.FontRenderers;
 import net.minecraft.SharedConstants;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.RunArgs;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.network.ClientPlayNetworkHandler;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.network.ServerInfo;
-import net.minecraft.client.option.GraphicsMode;
-import net.minecraft.client.resource.language.I18n;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.util.Icons;
-import net.minecraft.client.util.Window;
-import net.minecraft.resource.ResourcePack;
-import net.minecraft.server.integrated.IntegratedServer;
-import net.minecraft.util.Nullables;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.main.GameConfig;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.util.profiling.Profiler;
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
-import org.lwjgl.glfw.GLFWImage;
-import org.lwjgl.system.MemoryStack;
-import org.lwjgl.system.MemoryUtil;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.ByteBuffer;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-
-@Mixin(MinecraftClient.class)
+@Mixin(Minecraft.class)
 public abstract class MixinMinecraftClient {
     @Shadow
-    static MinecraftClient instance;
-    @Shadow
-    public ClientPlayerEntity player;
-    @Shadow
-    public Screen currentScreen;
-    @Shadow
-    private IntegratedServer server;
+    @Nullable
+    private IntegratedServer singleplayerServer;
 
     @Shadow
-    public ClientPlayNetworkHandler getNetworkHandler() {
-        return this.player == null ? null : this.player.networkHandler;
-    }
+    @Nullable
+    public abstract ClientPacketListener getConnection();
 
     @Shadow
-    public ServerInfo getCurrentServerEntry() {
-        return Nullables.map(this.getNetworkHandler(), ClientPlayNetworkHandler::getServerInfo);
-    }
+    @Nullable
+    public abstract ServerData getCurrentServer();
 
-    @Shadow
-    public abstract void setScreen(@Nullable Screen screen);
-
-    @Inject(method = "<init>", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/session/telemetry/GameLoadTimeEvent;startTimer(Lnet/minecraft/client/session/telemetry/TelemetryEventProperty;)V", shift = At.Shift.AFTER))
-    public void onInit(RunArgs args, CallbackInfo ci) {
-//        BuildersKt.launch(CoroutineUtilsKt.getIOScope(), CoroutineUtilsKt.getIOScope().getCoroutineContext(), CoroutineStart.DEFAULT, (coroutineScope, continuation) -> Kura.Companion);
-        Kura.Companion.onManagersInit();
-    }
-
-    @Inject(method = "<init>", at = @At(value = "RETURN"))
-    public void onPostInit(RunArgs args, CallbackInfo ci) {
-        Kura.Companion.onPostInit();
-    }
-
-    @Inject(method = "<init>", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/session/telemetry/GameLoadTimeEvent;startTimer(Lnet/minecraft/client/session/telemetry/TelemetryEventProperty;)V"))
-    public void onFontLoad(RunArgs args, CallbackInfo ci) {
+    @Inject(method = "<init>", at = @At("RETURN"))
+    public void onPostInit(GameConfig args, CallbackInfo ci) {
         if (!Kura.Companion.getHasInit()) {
             try {
                 FontRenderers.INSTANCE.setDefault(FontRenderers.INSTANCE.createDefault(16f, "comfortaa"));
@@ -101,110 +56,50 @@ public abstract class MixinMinecraftClient {
                 e.printStackTrace();
             }
         }
+        Kura.Companion.onManagersInit();
+        Kura.Companion.onPostInit();
     }
 
-    @Inject(method = "getWindowTitle", at = @At("HEAD"), cancellable = true)
-    public void setCustomTitile(CallbackInfoReturnable<String> cir) {
+    @Inject(method = "createTitle", at = @At("HEAD"), cancellable = true, require = 0)
+    public void setCustomTitle(CallbackInfoReturnable<String> cir) {
         StringBuilder stringBuilder = new StringBuilder(Kura.Companion.getDISPLAY_NAME() + " ");
-        if (MinecraftClient.getModStatus().isModded()) {
+        if (Minecraft.checkModStatus().shouldReportAsModified()) {
             stringBuilder.append("*");
         }
         stringBuilder.append(" ");
-        stringBuilder.append(SharedConstants.getGameVersion().getName());
-        ClientPlayNetworkHandler clientPlayNetworkHandler = this.getNetworkHandler();
-        if (clientPlayNetworkHandler != null && clientPlayNetworkHandler.getConnection().isOpen()) {
+        stringBuilder.append(SharedConstants.getCurrentVersion().name());
+        ClientPacketListener connection = this.getConnection();
+        if (connection != null && connection.getConnection().isConnected()) {
             stringBuilder.append(" - ");
-            ServerInfo serverInfo = this.getCurrentServerEntry();
-            if (this.server != null && !this.server.isRemote()) {
-                stringBuilder.append(I18n.translate("title.singleplayer"));
+            ServerData serverInfo = this.getCurrentServer();
+            if (this.singleplayerServer != null && !this.singleplayerServer.isPublished()) {
+                stringBuilder.append(I18n.get("title.singleplayer"));
             } else if (serverInfo != null && serverInfo.isRealm()) {
-                stringBuilder.append(I18n.translate("title.multiplayer.realms"));
-            } else if (this.server != null || this.getCurrentServerEntry() != null && this.getCurrentServerEntry().isLocal()) {
-                stringBuilder.append(I18n.translate("title.multiplayer.lan"));
+                stringBuilder.append(I18n.get("title.multiplayer.realms"));
+            } else if (this.singleplayerServer != null || (serverInfo != null && serverInfo.isLan())) {
+                stringBuilder.append(I18n.get("title.multiplayer.lan"));
             } else {
-                stringBuilder.append(I18n.translate("title.multiplayer.other"));
+                stringBuilder.append(I18n.get("title.multiplayer.other"));
             }
         }
         cir.setReturnValue(stringBuilder.toString());
     }
 
-    @Redirect(method = "<init>", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/util/Window;setIcon(Lnet/minecraft/resource/ResourcePack;Lnet/minecraft/client/util/Icons;)V"))
-    private void onChangeIcon(Window window, ResourcePack resourcePack, Icons icons) {
-        if (MinecraftClient.IS_SYSTEM_MAC) return;
-        RenderSystem.assertOnRenderThreadOrInit();
-
-        try (MemoryStack memorystack = MemoryStack.stackPush()) {
-            GLFWImage.Buffer buffer = GLFWImage.malloc(2, memorystack);
-            List<InputStream> imgList = List.of(Objects.requireNonNull(Kura.class.getResourceAsStream("/assets/kura/logo/logo.png")), Objects.requireNonNull(Kura.class.getResourceAsStream("/assets/kura/logo/logo.png")));
-            List<ByteBuffer> buffers = new ArrayList<>();
-
-            for (int i = 0; i < imgList.size(); i++) {
-                NativeImage nativeImage = NativeImage.read(imgList.get(i));
-                ByteBuffer bytebuffer = MemoryUtil.memAlloc(nativeImage.getWidth() * nativeImage.getHeight() * 4);
-
-                bytebuffer.asIntBuffer().put(nativeImage.copyPixelsRgba());
-                buffer.position(i);
-                buffer.width(nativeImage.getWidth());
-                buffer.height(nativeImage.getHeight());
-                buffer.pixels(bytebuffer);
-
-                buffers.add(bytebuffer);
-            }
-
-            GLFW.glfwSetWindowIcon(instance.getWindow().getHandle(), buffer);
-            buffers.forEach(MemoryUtil::memFree);
-        } catch (IOException ignored) {
-        }
-    }
-
-    /**
-     * @author nmsl mojang
-     * @reason fix inGameHud's Bug.
-     */
-    @Overwrite
-    public static boolean isFabulousGraphicsOrBetter() {
-        return !instance.gameRenderer.isRenderingPanorama() && instance.options.getGraphicsMode().getValue().getId() >= GraphicsMode.FABULOUS.getId() && !Kura.Companion.getOnDrawInGameHUD();
-    }
-
-
-    @Inject(method = "setScreen", at = @At("HEAD"))
-    public void onPreSetScreen(Screen screen, CallbackInfo ci) {
-        if (screen != null) {
-            new GuiScreenEvent.Display(screen).post();
-        }
-    }
-
-    @Inject(method = "setScreen", at = @At("RETURN"))
-    public void onPostSetScreen(Screen screen, CallbackInfo ci) {
-        if (screen != null) {
-            new GuiScreenEvent.Displayed(screen).post();
-        }
-        AbstractModule.Companion.setLaoded(true);
-
-        if (screen instanceof TitleScreen) {
-            if (MainMenu.INSTANCE.isEnabled()) {
-                if (MainMenu.INSTANCE.getMode() == MainMenu.MainMenuMode.Kura) {
-                    this.setScreen(new NewMainMenuScreen());
-                } else {
-                    this.setScreen(new MainMenuScreen());
-                }
-            }
-        }
-//        if (screen != verScreen) { //&& Kura.Companion.getId().equals(SocketConnection.INSTANCE.getTaskID())) {
-//            setScreen(verScreen);
-//        }
-    }
-
-    @Inject(method = "setScreen", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screen/Screen;removed()V", shift = At.Shift.BEFORE))
-    public void onScreenRemove(Screen screen, CallbackInfo ci) {
-        if (screen != null) {
-            new GuiScreenEvent.Close(screen).post();
-        }
+    @Inject(method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;ZZ)V", at = @At("HEAD"))
+    private void kura$releaseBindsOnDisconnect(CallbackInfo ci) {
+        if (Kura.Companion.getHasInit()) ModuleManager.INSTANCE.releaseAllBinds();
     }
 
     @Inject(method = "tick", at = @At("HEAD"))
     public void onTickHead(CallbackInfo ci) {
         TickEvent.Pre.INSTANCE.post();
+    }
+
+    @Inject(method = "resizeGui", at = @At("TAIL"))
+    private void centerKuraScreens(CallbackInfo ci) {
+        if (!Kura.Companion.getHasInit()) return;
+        ClickGuiScreen.INSTANCE.resetUiComponentPositions();
+        HudEditorScreen.INSTANCE.resetUiComponentPositions();
     }
 
     @Inject(method = "tick", at = @At("RETURN"))
@@ -219,31 +114,19 @@ public abstract class MixinMinecraftClient {
         Kura.Companion.getLogger().warn("Configuration saved!");
     }
 
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/RenderTickCounter$Dynamic;beginRenderTick(JZ)I", shift = At.Shift.BEFORE))
-    public void render$Inject$INVOKE$updateTimer(boolean tick, CallbackInfo ci) {
-        instance.getProfiler().push("kuraRunGameLoop");
+    @Inject(method = "runTick", at = @At("HEAD"))
+    public void onRunTickHead(boolean renderLevel, CallbackInfo ci) {
+        Profiler.get().push("kuraRunGameLoop");
         RunGameLoopEvent.Start.INSTANCE.post();
-        instance.getProfiler().pop();
-    }
-
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/profiler/Profiler;pop()V", ordinal = 0, shift = At.Shift.AFTER))
-    public void renderTick(boolean tick, CallbackInfo ci) {
-        instance.getProfiler().push("kuraRunGameLoop");
         RunGameLoopEvent.Tick.INSTANCE.post();
-        instance.getProfiler().pop();
+        Profiler.get().pop();
     }
 
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Mouse;tick()V", shift = At.Shift.BEFORE))
-    public void render$Inject$INVOKE$endStartSection(boolean tick, CallbackInfo ci) {
-        instance.getProfiler().push("kuraRunGameLoop");
+    @Inject(method = "runTick", at = @At("RETURN"))
+    public void onRunTickReturn(boolean renderLevel, CallbackInfo ci) {
+        Profiler.get().push("kuraRunGameLoop");
         RunGameLoopEvent.Render.INSTANCE.post();
-        instance.getProfiler().pop();
-    }
-
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/profiler/Profiler;pop()V", ordinal = 7, shift = At.Shift.BEFORE))
-    public void render$Inject$INVOKE$isFramerateLimitBelowMax(boolean tick, CallbackInfo ci) {
-        instance.getProfiler().push("kuraRunGameLoop");
         RunGameLoopEvent.End.INSTANCE.post();
-        instance.getProfiler().pop();
+        Profiler.get().pop();
     }
 }

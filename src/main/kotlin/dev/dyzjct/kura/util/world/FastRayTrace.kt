@@ -1,31 +1,31 @@
 package dev.dyzjct.kura.util.world
 
 import dev.dyzjct.kura.util.extension.fastFloor
-import net.minecraft.block.BlockState
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Vec3d
-import net.minecraft.world.World
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.Vec3
+import net.minecraft.world.level.BlockGetter
+import net.minecraft.world.level.Level
 
-val function: World.(BlockPos, BlockState) -> FastRayTraceAction = { pos, blockState ->
-    if (blockState.getOutlineShape(this, pos) != null) {
-        FastRayTraceAction.CALC
-    } else {
-        FastRayTraceAction.SKIP
-    }
+@PublishedApi
+internal interface RaytraceBounds {
+    fun isInsideRaytraceBorder(pos: BlockPos): Boolean
 }
 
-fun World.rayTraceVisible(
-    start: Vec3d,
+val function: BlockGetter.(BlockPos, BlockState) -> FastRayTraceAction = { _, _ -> FastRayTraceAction.CALC }
+
+fun Level.rayTraceVisible(
+    start: Vec3,
     endX: Double,
     endY: Double,
     endZ: Double,
     maxAttempt: Int = 50,
-    mutableBlockPos: BlockPos.Mutable
+    mutableBlockPos: BlockPos.MutableBlockPos
 ): Boolean {
     return !fastRaytrace(start.x, start.y, start.z, endX, endY, endZ, maxAttempt, mutableBlockPos, function)
 }
 
-fun World.rayTraceVisible(
+fun Level.rayTraceVisible(
     startX: Double,
     startY: Double,
     startZ: Double,
@@ -33,48 +33,48 @@ fun World.rayTraceVisible(
     endY: Double,
     endZ: Double,
     maxAttempt: Int = 50,
-    mutableBlockPos: BlockPos.Mutable
+    mutableBlockPos: BlockPos.MutableBlockPos
 ): Boolean {
     return !fastRaytrace(startX, startY, startZ, endX, endY, endZ, maxAttempt, mutableBlockPos, function)
 }
 
-fun World.rayTraceVisible(
-    start: Vec3d,
-    end: Vec3d,
+fun Level.rayTraceVisible(
+    start: Vec3,
+    end: Vec3,
     maxAttempt: Int = 50,
-    mutableBlockPos: BlockPos.Mutable
+    mutableBlockPos: BlockPos.MutableBlockPos
 ): Boolean {
     return !fastRaytrace(start, end, maxAttempt, mutableBlockPos, function)
 }
 
-fun World.fastRaytrace(
-    start: Vec3d,
-    end: Vec3d,
+fun Level.fastRaytrace(
+    start: Vec3,
+    end: Vec3,
     maxAttempt: Int = 50,
-    mutableBlockPos: BlockPos.Mutable
+    mutableBlockPos: BlockPos.MutableBlockPos
 ): Boolean {
     return fastRaytrace(start, end, maxAttempt, mutableBlockPos, function)
 }
 
-inline fun World.fastRaytrace(
-    start: Vec3d,
-    end: Vec3d,
+inline fun BlockGetter.fastRaytrace(
+    start: Vec3,
+    end: Vec3,
     maxAttempt: Int = 50,
-    mutableBlockPos: BlockPos.Mutable,
-    function: World.(BlockPos, BlockState) -> FastRayTraceAction
+    mutableBlockPos: BlockPos.MutableBlockPos,
+    function: BlockGetter.(BlockPos, BlockState) -> FastRayTraceAction
 ): Boolean = fastRaytrace(start.x, start.y, start.z, end.x, end.y, end.z, maxAttempt, mutableBlockPos, function)
 
-inline fun World.fastRaytrace(
-    start: Vec3d,
+inline fun BlockGetter.fastRaytrace(
+    start: Vec3,
     endX: Double,
     endY: Double,
     endZ: Double,
     maxAttempt: Int = 50,
-    mutableBlockPos: BlockPos.Mutable,
-    function: World.(BlockPos, BlockState) -> FastRayTraceAction
+    mutableBlockPos: BlockPos.MutableBlockPos,
+    function: BlockGetter.(BlockPos, BlockState) -> FastRayTraceAction
 ): Boolean = fastRaytrace(start.x, start.y, start.z, endX, endY, endZ, maxAttempt, mutableBlockPos, function)
 
-inline fun World.fastRaytrace(
+inline fun BlockGetter.fastRaytrace(
     startX: Double,
     startY: Double,
     startZ: Double,
@@ -82,8 +82,8 @@ inline fun World.fastRaytrace(
     endY: Double,
     endZ: Double,
     maxAttempt: Int = 50,
-    mutableBlockPos: BlockPos.Mutable,
-    function: World.(BlockPos, BlockState) -> FastRayTraceAction
+    mutableBlockPos: BlockPos.MutableBlockPos,
+    function: BlockGetter.(BlockPos, BlockState) -> FastRayTraceAction
 ): Boolean {
     var currentX = startX
     var currentY = startY
@@ -113,6 +113,8 @@ inline fun World.fastRaytrace(
     val endBlockZ = endZ.fastFloor()
 
     var count = maxAttempt
+    val level = this as? Level
+    val bounds = this as? RaytraceBounds
 
     while (count-- >= 0) {
         if (currentBlockX == endBlockX && currentBlockY == endBlockY && currentBlockZ == endBlockZ) {
@@ -181,7 +183,9 @@ inline fun World.fastRaytrace(
         }
 
         mutableBlockPos.set(currentBlockX, currentBlockY, currentBlockZ)
-        if (isOutOfHeightLimit(mutableBlockPos) || !worldBorder.contains(mutableBlockPos)) continue
+        if (isOutsideBuildHeight(mutableBlockPos) || level?.worldBorder?.isWithinBounds(mutableBlockPos) == false ||
+            bounds?.isInsideRaytraceBorder(mutableBlockPos) == false
+        ) continue
 
         val blockState = getBlockState(mutableBlockPos)
 
@@ -199,8 +203,8 @@ inline fun World.fastRaytrace(
 }
 
 fun BlockState.fastRaytrace(
-    world: World,
-    blockPos: BlockPos.Mutable,
+    world: BlockGetter,
+    blockPos: BlockPos.MutableBlockPos,
     x1: Double,
     y1: Double,
     z1: Double,
@@ -211,8 +215,9 @@ fun BlockState.fastRaytrace(
     val x1f = (x1 - blockPos.x).toFloat()
     val y1f = (y1 - blockPos.y).toFloat()
     val z1f = (z1 - blockPos.z).toFloat()
-    if (!this.getOutlineShape(world, blockPos).isEmpty) {
-        val box = this.getOutlineShape(world, blockPos).boundingBox
+    val shape = getShape(world, blockPos)
+    if (!shape.isEmpty) {
+        val box = shape.bounds()
 
         val minX = box.minX.toFloat()
         val minY = box.minY.toFloat()

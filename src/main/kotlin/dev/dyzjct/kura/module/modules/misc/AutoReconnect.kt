@@ -9,14 +9,14 @@ import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import net.minecraft.client.gui.screen.DisconnectedScreen
-import net.minecraft.client.gui.screen.multiplayer.ConnectScreen
-import net.minecraft.client.network.ServerAddress
-import net.minecraft.client.network.ServerInfo
+import net.minecraft.client.gui.screens.DisconnectedScreen
+import net.minecraft.client.gui.screens.ConnectScreen
+import net.minecraft.client.multiplayer.resolver.ServerAddress
+import net.minecraft.client.multiplayer.ServerData
 
 object AutoReconnect :
     Module(name = "AutoReconnect",  description = "Auto reconnect", category = Category.MISC) {
-    private var serverInfo: ServerInfo? = null
+    private var serverInfo: ServerData? = null
     private var serverAddress: ServerAddress? = null
 
     private val delay by isetting("Delay", 1000, 500, 10000)
@@ -38,7 +38,11 @@ object AutoReconnect :
                 BackgroundScope.launch {
                     delay(delay.toLong())
                     onMainThread {
-                        ConnectScreen.connect(mc.currentScreen, mc, serverAddress!!, serverInfo!!, false, null)
+                        val screen = mc.gui.screen() as? DisconnectedScreen ?: return@onMainThread
+                        if (screen !== it.screen || !isEnabled) return@onMainThread
+                        val address = serverAddress ?: return@onMainThread
+                        val info = serverInfo ?: return@onMainThread
+                        ConnectScreen.startConnecting(screen, mc, address, info, false, null)
                     }
                 }
             }

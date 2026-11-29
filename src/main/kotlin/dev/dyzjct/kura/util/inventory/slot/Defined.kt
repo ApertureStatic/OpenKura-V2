@@ -1,57 +1,57 @@
 package dev.dyzjct.kura.util.inventory.slot
 
 import dev.dyzjct.kura.util.inventory.HotbarSlot
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.screen.ScreenHandler
-import net.minecraft.screen.slot.Slot
+import net.minecraft.world.entity.player.Player
+import net.minecraft.world.inventory.AbstractContainerMenu
+import net.minecraft.world.inventory.Slot
 
-inline val PlayerEntity.allSlots: List<Slot>
-    get() = playerScreenHandler.getSlots(1..45)
+inline val Player.allSlots: List<Slot>
+    get() = inventoryMenu.getSlots(1..45)
 
-inline val PlayerEntity.armorSlots: List<Slot>
-    get() = playerScreenHandler.getSlots(5..8)
+inline val Player.armorSlots: List<Slot>
+    get() = inventoryMenu.getSlots(5..8)
 
-inline val PlayerEntity.headSlot: Slot
-    get() = playerScreenHandler.slots[5]
+inline val Player.headSlot: Slot
+    get() = inventoryMenu.slots[5]
 
-inline val PlayerEntity.chestSlot: Slot
-    get() = playerScreenHandler.slots[6]
+inline val Player.chestSlot: Slot
+    get() = inventoryMenu.slots[6]
 
-inline val PlayerEntity.legsSlot: Slot
-    get() = playerScreenHandler.slots[7]
+inline val Player.legsSlot: Slot
+    get() = inventoryMenu.slots[7]
 
-inline val PlayerEntity.feetSlot: Slot
-    get() = playerScreenHandler.slots[8]
+inline val Player.feetSlot: Slot
+    get() = inventoryMenu.slots[8]
 
-inline val PlayerEntity.offhandSlot: Slot
-    get() = playerScreenHandler.slots[45]
+inline val Player.offhandSlot: Slot
+    get() = inventoryMenu.slots[45]
 
-inline val PlayerEntity.craftingSlots: List<Slot>
-    get() = playerScreenHandler.getSlots(1..4)
+inline val Player.craftingSlots: List<Slot>
+    get() = inventoryMenu.getSlots(1..4)
 
-inline val PlayerEntity.playerScreenHandlerSlots: List<Slot>
-    get() = playerScreenHandler.getSlots(9..44)
+inline val Player.playerScreenHandlerSlots: List<Slot>
+    get() = inventoryMenu.getSlots(9..44)
 
-inline val PlayerEntity.storageSlots: List<Slot>
-    get() = playerScreenHandler.getSlots(9..35)
+inline val Player.storageSlots: List<Slot>
+    get() = inventoryMenu.getSlots(9..35)
 
-inline val PlayerEntity.hotbarSlots: List<HotbarSlot>
+inline val Player.hotbarSlots: List<HotbarSlot>
     get() = ArrayList<HotbarSlot>().apply {
         for (slot in 36..44) {
-            add(HotbarSlot(playerScreenHandler.slots[slot]))
+            add(HotbarSlot(inventoryMenu.slots[slot]))
         }
     }
 
-inline val PlayerEntity.currentHotbarSlot: HotbarSlot
-    get() = HotbarSlot(playerScreenHandler.getSlot(inventory.selectedSlot + 36))
+inline val Player.currentHotbarSlot: HotbarSlot
+    get() = HotbarSlot(inventoryMenu.getSlot(inventory.selectedSlot + 36))
 
-inline val PlayerEntity.firstHotbarSlot: HotbarSlot
-    get() = HotbarSlot(playerScreenHandler.getSlot(36))
+inline val Player.firstHotbarSlot: HotbarSlot
+    get() = HotbarSlot(inventoryMenu.getSlot(36))
 
-inline fun PlayerEntity.getHotbarSlot(slot: Int): HotbarSlot {
+inline fun Player.getHotbarSlot(slot: Int): HotbarSlot {
     if (slot !in 0..8) throw IllegalArgumentException("Invalid hotbar slot: $slot")
-    return HotbarSlot(playerScreenHandler.slots[slot + 36])
+    return HotbarSlot(inventoryMenu.slots[slot + 36])
 }
 
-inline fun ScreenHandler.getSlots(range: IntRange): List<Slot> =
+inline fun AbstractContainerMenu.getSlots(range: IntRange): List<Slot> =
     slots.subList(range.first, range.last + 1)

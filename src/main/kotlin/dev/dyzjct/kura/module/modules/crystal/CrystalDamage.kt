@@ -1,10 +1,10 @@
 package dev.dyzjct.kura.module.modules.crystal
 
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Vec3d
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.Vec3
 
 class CrystalDamage(
-    val crystalPos: Vec3d,
+    val crystalPos: Vec3,
     val blockPos: BlockPos,
     val selfDamage: Float,
     val targetDamage: Float,

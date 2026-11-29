@@ -3,31 +3,45 @@ package dev.dyzjct.kura.event.eventbus
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import dev.dyzjct.kura.util.system.ArrayMap
-import dev.dyzjct.kura.util.interfaces.MinecraftWrapper
+import net.minecraft.util.profiling.Profiler
 import dev.dyzjct.kura.util.concurrent.ConcurrentScope
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 open class NamedProfilerEventBus(private val profilerName: String) : ProfilerEventBus() {
     override fun post(event: Any) {
-        mc.profiler.push(profilerName)
-        super.post(event)
-        mc.profiler.pop()
+        val profiler = Profiler.get()
+        profiler.push(profilerName)
+        try {
+            super.post(event)
+        } finally {
+            profiler.pop()
+        }
     }
 }
 
-open class ProfilerEventBus : EventBus(), MinecraftWrapper {
+open class ProfilerEventBus : EventBus() {
     override fun post(event: Any) {
-        mc.profiler.push("serial/concurrent")
-        for (listener in listeners) {
-            mc.profiler.push(listener.ownerName)
-            listener.function.invoke(event)
-            mc.profiler.pop()
+        val profiler = Profiler.get()
+        profiler.push("serial/concurrent")
+        try {
+            for (listener in listeners) {
+                profiler.push(listener.ownerName)
+                try {
+                    listener.function.invoke(event)
+                } finally {
+                    profiler.pop()
+                }
+            }
+        } finally {
+            profiler.pop()
         }
-        mc.profiler.pop()
-        mc.profiler.push("parallel")
-        invokeParallel(event)
-        mc.profiler.pop()
+        profiler.push("parallel")
+        try {
+            invokeParallel(event)
+        } finally {
+            profiler.pop()
+        }
     }
 }
 

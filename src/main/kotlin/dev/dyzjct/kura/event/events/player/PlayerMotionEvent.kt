@@ -1,8 +1,7 @@
 package dev.dyzjct.kura.event.events.player
 
 import dev.dyzjct.kura.event.eventbus.*
-import net.minecraft.client.MinecraftClient
-import net.minecraft.util.math.BlockPos
+import net.minecraft.core.BlockPos
 
 class PlayerMotionEvent(
     var stageType: StageType,
@@ -30,14 +29,6 @@ class PlayerMotionEvent(
     fun setRotation(yaw: Float, pitch: Float) {
         this.yaw = yaw
         this.pitch = pitch
-    }
-
-    fun setRenderRotation(yaw: Float, pitch: Float) {
-        MinecraftClient.getInstance().player?.let {
-            it.headYaw = yaw
-            it.bodyYaw = yaw
-            it.renderPitch = pitch
-        }
     }
 
     fun setPosition(x: Double, y: Double, z: Double, onGround: Boolean) {

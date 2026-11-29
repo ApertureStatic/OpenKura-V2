@@ -1,7 +1,7 @@
 package dev.dyzjct.kura.gui.clickgui.animation
 
 import dev.dyzjct.kura.gui.clickgui.component.Component
-import net.minecraft.client.gui.DrawContext
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 interface AnimationStrategy {
     fun onBind(component: Component)
@@ -12,7 +12,7 @@ interface AnimationStrategy {
 
     fun onClose()
 
-    fun onRender(drawContext: DrawContext, mouseX: Float, mouseY: Float, component: Component)
+    fun onRender(drawContext: GuiGraphicsExtractor, mouseX: Float, mouseY: Float, component: Component)
 
     fun reset()
 

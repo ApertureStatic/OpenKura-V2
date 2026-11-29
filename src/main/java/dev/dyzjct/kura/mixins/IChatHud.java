@@ -1,7 +1,7 @@
 package dev.dyzjct.kura.mixins;
 
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 
 public interface IChatHud {
-    void kuraAddMessage(Text message, int id);
+    void kuraAddMessage(Component message, int id);
 }

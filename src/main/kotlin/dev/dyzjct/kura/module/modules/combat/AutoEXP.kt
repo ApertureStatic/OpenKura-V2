@@ -13,11 +13,11 @@ import dev.dyzjct.kura.util.extension.sq
 import dev.dyzjct.kura.util.extension.synchronized
 import dev.dyzjct.kura.util.inventory.InvUtils
 import dev.dyzjct.kura.util.inventory.findEmptySlots
-import net.minecraft.item.ItemStack
-import net.minecraft.item.Items
-import net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket
-import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket
-import net.minecraft.util.Hand
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import net.minecraft.network.protocol.game.ServerboundUseItemPacket
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket
+import net.minecraft.world.InteractionHand
 import java.util.concurrent.ConcurrentLinkedQueue
 
 object AutoEXP : Module(
@@ -30,7 +30,6 @@ object AutoEXP : Module(
     private var mendPercentage = isetting("Mend%", 100, 1, 100).isTrue(mendingTakeOff)
     private var updateController = bsetting("Update", false)
     private var shiftClick = bsetting("ShiftClick", true)
-    private var packetClick = bsetting("PacketClick", true)
     private var taskList = ConcurrentLinkedQueue<InvUtils.Task>()
     private var doneSlots = ArrayList<Int>().synchronized()
     private var timerUtils = TimerUtils()
@@ -62,23 +61,23 @@ object AutoEXP : Module(
     init {
         onPacketSend {
             when (it.packet) {
-                is PlayerMoveC2SPacket.Full -> {
-                    it.packet.pitch = 90f
+                is ServerboundMovePlayerPacket.PosRot -> {
+                    it.packet.xRot = 90f
                 }
 
-                is PlayerMoveC2SPacket.LookAndOnGround -> {
-                    it.packet.pitch = 90f
+                is ServerboundMovePlayerPacket.Rot -> {
+                    it.packet.xRot = 90f
                 }
             }
         }
 
         onMotion { event ->
             if (!spoofHotbarNoCheck(Items.EXPERIENCE_BOTTLE, true) {}) return@onMotion
-            event.setRotation(player.yaw, 90f)
+            event.setRotation(player.yRot, 90f)
             if (packetTimer.tickAndReset(packetDelay.value)) {
                 spoofHotbarNoCheck(Items.EXPERIENCE_BOTTLE) {
                     sendSequencedPacket(world) {
-                        PlayerInteractItemC2SPacket(Hand.MAIN_HAND, it, player.yaw, 90f)
+                        ServerboundUseItemPacket(InteractionHand.MAIN_HAND, it, player.yRot, 90f)
                     }
                 }
             }
@@ -90,19 +89,19 @@ object AutoEXP : Module(
                         face = true
                     ))
                 ) {
-                    val helm = player.inventory.getStack(5)
+                    val helm = player.inventory.getItem(5)
                     if (!helm.isEmpty && getDamageInPercent(helm) >= mendPercentage.value) {
                         takeOffSlot(5)
                     }
-                    val chest2 = player.inventory.getStack(6)
+                    val chest2 = player.inventory.getItem(6)
                     if (!chest2.isEmpty && getDamageInPercent(chest2) >= mendPercentage.value) {
                         takeOffSlot(6)
                     }
-                    val legging2 = player.inventory.getStack(7)
+                    val legging2 = player.inventory.getItem(7)
                     if (!legging2.isEmpty && getDamageInPercent(legging2) >= mendPercentage.value) {
                         takeOffSlot(7)
                     }
-                    val feet2 = player.inventory.getStack(8)
+                    val feet2 = player.inventory.getItem(8)
                     if (!feet2.isEmpty && getDamageInPercent(feet2) >= mendPercentage.value) {
                         takeOffSlot(8)
                     }
@@ -118,7 +117,7 @@ object AutoEXP : Module(
     }
 
     private fun getDamageInPercent(stack: ItemStack): Int {
-        return (1 - (stack.maxDamage.toFloat() - stack.damage.toFloat()) / stack.maxDamage.toFloat()).toInt() * 100
+        return (1 - (stack.maxDamage.toFloat() - stack.damageValue.toFloat()) / stack.maxDamage.toFloat()).toInt() * 100
     }
 
     private fun SafeClientEvent.takeOffSlot(slot: Int) {
@@ -131,10 +130,10 @@ object AutoEXP : Module(
             }
             if (target != -1) {
                 if (target in 1..4 || !shiftClick.value) {
-                    taskList.add(InvUtils.Task(slot, packetClick.value))
-                    taskList.add(InvUtils.Task(target, packetClick.value))
+                    taskList.add(InvUtils.Task(slot))
+                    taskList.add(InvUtils.Task(target))
                 } else {
-                    taskList.add(InvUtils.Task(slot, true, packetClick.value))
+                    taskList.add(InvUtils.Task(slot, quickClick = true))
                 }
                 if (updateController.value) {
                     taskList.add(InvUtils.Task())

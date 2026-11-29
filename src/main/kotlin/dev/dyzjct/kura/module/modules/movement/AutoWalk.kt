@@ -12,13 +12,13 @@ object AutoWalk: Module(
 
     init {
         onMotion {
-            mc.options.forwardKey.isPressed = true
+            mc.options.keyUp.isDown = true
         }
     }
 
     override fun onDisable() {
         runSafe {
-            mc.options.forwardKey.isPressed = false
+            mc.options.keyUp.isDown = false
         }
     }
 

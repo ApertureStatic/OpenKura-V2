@@ -5,8 +5,8 @@ import dev.dyzjct.kura.event.eventbus.safeEventListener
 import dev.dyzjct.kura.event.events.PacketEvents
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
-import net.minecraft.network.packet.s2c.play.EntityVelocityUpdateS2CPacket
-import net.minecraft.network.packet.s2c.play.ExplosionS2CPacket
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket
+import net.minecraft.network.protocol.game.ClientboundExplodePacket
 import java.util.*
 
 object Velocity : Module(name = "Velocity", category = Category.MOVEMENT) {
@@ -18,7 +18,7 @@ object Velocity : Module(name = "Velocity", category = Category.MOVEMENT) {
     init {
         safeEventListener<PacketEvents.Receive> { event ->
             if (mode.value == Mode.Cancel) {
-                if(event.packet is ExplosionS2CPacket){
+                if(event.packet is ClientboundExplodePacket){
                     event.cancelled = true
                 }
             }
@@ -29,24 +29,26 @@ object Velocity : Module(name = "Velocity", category = Category.MOVEMENT) {
                 v = 0f
             }
             when (event.packet) {
-                is EntityVelocityUpdateS2CPacket -> {
+                is ClientboundSetEntityMotionPacket -> {
                     val velocity = event.packet
                     if (mode.value == Mode.Vanilla || isInBurrow(player)) {
-                        if (velocity.entityId == player.id) {
+                        if (velocity.id() == player.id) {
                             if (h == 0f && v == 0f) event.cancelled = true
-                            velocity.velocityX *= (h / 100f).toInt()
-                            velocity.velocityY *= (v / 100f).toInt()
-                            velocity.velocityZ *= (h / 100f).toInt()
+                            else event.replacement = ClientboundSetEntityMotionPacket(
+                                velocity.id(), velocity.movement().multiply(h / 100.0, v / 100.0, h / 100.0)
+                            )
                         }
                     }
                 }
 
-                is ExplosionS2CPacket -> {
+                is ClientboundExplodePacket -> {
                     val velocity = event.packet
                     if (mode.value == Mode.Vanilla || isInBurrow(player)) {
-                        velocity.playerVelocityX *= h / 100f
-                        velocity.playerVelocityY *= v / 100f
-                        velocity.playerVelocityZ *= h / 100f
+                        val knockback = velocity.playerKnockback().map { it.multiply(h / 100.0, v / 100.0, h / 100.0) }
+                        event.replacement = ClientboundExplodePacket(
+                            velocity.center(), velocity.radius(), velocity.blockCount(), knockback,
+                            velocity.explosionParticle(), velocity.explosionSound(), velocity.blockParticles(), velocity.playSound()
+                        )
                     }
                 }
             }

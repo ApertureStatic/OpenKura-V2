@@ -8,7 +8,7 @@ object CustomFov : Module(
     description = "Custom Minecraft Fov",
     category = Category.RENDER
 ) {
-    var fov = dsetting("Fov", 120.0, 0.0, 160.0)
+    var fov = dsetting("Fov", 120.0, 1.0, 160.0)
     var itemFov = bsetting("ItemFov", false)
-    var itemFovModifier = dsetting("ItemModifier", 120.0, 0.0, 358.0).isTrue(itemFov)
+    var itemFovModifier = dsetting("ItemModifier", 120.0, 1.0, 179.0).isTrue(itemFov)
 }

@@ -11,9 +11,14 @@ abstract class NumberSetting<T : Number>(
     abstract var min: T
 
     var percent: Float
-        get() = ((value.toFloat() - min.toFloat()) / (max.toFloat() - min.toFloat())).coerceIn(0f, 1f)
+        get() {
+            val range = max.toFloat() - min.toFloat()
+            if (range <= 0f) return 0f
+            return ((value.toFloat() - min.toFloat()) / range).coerceIn(0f, 1f)
+        }
         set(percent) {
-            val value = ((max.toFloat() - min.toFloat()) * percent.coerceIn(0f, 1f)) + min.toFloat()
+            val clamped = percent.coerceIn(0f, 1f)
+            val value = ((max.toFloat() - min.toFloat()) * clamped) + min.toFloat()
             setValueFromString(MathUtils.round(value, 2))
         }
 

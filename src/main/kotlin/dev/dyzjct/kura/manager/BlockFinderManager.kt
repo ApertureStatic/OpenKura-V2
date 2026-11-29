@@ -15,14 +15,14 @@ import dev.dyzjct.kura.util.extension.sendSequencedPacket
 import dev.dyzjct.kura.util.extension.sq
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import net.minecraft.block.Block
-import net.minecraft.block.Blocks
-import net.minecraft.block.EndPortalBlock
-import net.minecraft.block.NetherPortalBlock
-import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket
-import net.minecraft.util.Hand
-import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Direction
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.EndPortalBlock
+import net.minecraft.world.level.block.NetherPortalBlock
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket
+import net.minecraft.world.InteractionHand
+import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.max
 
@@ -54,23 +54,7 @@ object BlockFinderManager : AlwaysListening {
     private val espBlocks = mutableListOf<Block>(
         Blocks.CHEST,
         Blocks.SHULKER_BOX,
-        Blocks.RED_SHULKER_BOX,
-        Blocks.BLACK_SHULKER_BOX,
-        Blocks.BLUE_SHULKER_BOX,
-        Blocks.BROWN_SHULKER_BOX,
-        Blocks.CYAN_SHULKER_BOX,
-        Blocks.GRAY_SHULKER_BOX,
-        Blocks.GREEN_SHULKER_BOX,
-        Blocks.LIGHT_BLUE_SHULKER_BOX,
-        Blocks.LIGHT_GRAY_SHULKER_BOX,
-        Blocks.LIME_SHULKER_BOX,
-        Blocks.MAGENTA_SHULKER_BOX,
-        Blocks.ORANGE_SHULKER_BOX,
-        Blocks.PINK_SHULKER_BOX,
-        Blocks.PURPLE_SHULKER_BOX,
-        Blocks.WHITE_SHULKER_BOX,
-        Blocks.YELLOW_SHULKER_BOX
-    )
+    ) + Blocks.DYED_SHULKER_BOX.asList()
 
 
     fun onInit() {
@@ -83,9 +67,9 @@ object BlockFinderManager : AlwaysListening {
                 ), if (Xray.isEnabled) Xray.distance else 0
             )
             defaultScope.launch { findBlocks(range, PortalESP.isEnabled, Xray.isEnabled, ChestESP.isEnabled) }
-            portalBlockList.removeIf { it == null || player.distanceSqToCenter(it) > range.sq || world.isAir(it) }
-            espBlockList.removeIf { it == null || player.distanceSqToCenter(it) > range.sq || world.isAir(it) }
-            oreBlockList.removeIf { it == null || player.distanceSqToCenter(it) > range.sq || world.isAir(it) }
+            portalBlockList.removeIf { it == null || player.distanceSqToCenter(it) > range.sq || world.isEmptyBlock(it) }
+            espBlockList.removeIf { it == null || player.distanceSqToCenter(it) > range.sq || world.isEmptyBlock(it) }
+            oreBlockList.removeIf { it == null || player.distanceSqToCenter(it) > range.sq || world.isEmptyBlock(it) }
         }
     }
 
@@ -103,64 +87,64 @@ object BlockFinderManager : AlwaysListening {
                             if (y !in -64..320) continue
                             val pos = BlockPos(x, y, z)
                             if (player.distanceSqToCenter(pos) > distance.sq) continue
-                            if (world.isAir(pos)) continue
+                            if (world.isEmptyBlock(pos)) continue
                             if (xrayMode && Xray.wmBypass.value) {
                                 if (clickTimer.tickAndReset(Xray.clickDelay)) {
                                     sendSequencedPacket(world) { sequence ->
-                                        PlayerActionC2SPacket(
-                                            PlayerActionC2SPacket.Action.ABORT_DESTROY_BLOCK,
+                                        ServerboundPlayerActionPacket(
+                                            ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK,
                                             pos,
                                             Direction.UP,
                                             sequence
                                         )
                                     }
                                     sendSequencedPacket(world) { sequence ->
-                                        PlayerActionC2SPacket(
-                                            PlayerActionC2SPacket.Action.START_DESTROY_BLOCK,
+                                        ServerboundPlayerActionPacket(
+                                            ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
                                             pos,
                                             Direction.UP,
                                             sequence
                                         )
                                     }
                                     sendSequencedPacket(world) { sequence ->
-                                        PlayerActionC2SPacket(
-                                            PlayerActionC2SPacket.Action.STOP_DESTROY_BLOCK,
+                                        ServerboundPlayerActionPacket(
+                                            ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK,
                                             pos,
                                             Direction.UP,
                                             sequence
                                         )
                                     }
-                                    player.swingHand(Hand.MAIN_HAND)
+                                    player.swing(InteractionHand.MAIN_HAND, player.mainHandItem.interactAnimation, false)
                                 }
                             }
-                            if (world.isAir(pos)) continue
+                            if (world.isEmptyBlock(pos)) continue
                             if (esp && ChestESP.wmBypass.value) {
                                 if (clickTimer.tickAndReset(ChestESP.clickDelay)) {
                                     sendSequencedPacket(world) { sequence ->
-                                        PlayerActionC2SPacket(
-                                            PlayerActionC2SPacket.Action.ABORT_DESTROY_BLOCK,
+                                        ServerboundPlayerActionPacket(
+                                            ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK,
                                             pos,
                                             Direction.UP,
                                             sequence
                                         )
                                     }
                                     sendSequencedPacket(world) { sequence ->
-                                        PlayerActionC2SPacket(
-                                            PlayerActionC2SPacket.Action.START_DESTROY_BLOCK,
+                                        ServerboundPlayerActionPacket(
+                                            ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
                                             pos,
                                             Direction.UP,
                                             sequence
                                         )
                                     }
                                     sendSequencedPacket(world) { sequence ->
-                                        PlayerActionC2SPacket(
-                                            PlayerActionC2SPacket.Action.STOP_DESTROY_BLOCK,
+                                        ServerboundPlayerActionPacket(
+                                            ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK,
                                             pos,
                                             Direction.UP,
                                             sequence
                                         )
                                     }
-                                    player.swingHand(Hand.MAIN_HAND)
+                                    player.swing(InteractionHand.MAIN_HAND, player.mainHandItem.interactAnimation, false)
                                 }
                             }
                             val blockState = world.getBlockState(pos) ?: continue

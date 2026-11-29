@@ -1,22 +1,20 @@
 package dev.dyzjct.kura.gui.chat
 
-import com.mojang.blaze3d.systems.RenderSystem
 import dev.dyzjct.kura.Kura
 import dev.dyzjct.kura.command.CommandManager
+import dev.dyzjct.kura.module.hud.CommandHUD
+import dev.dyzjct.kura.module.modules.client.UiSetting
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine
-import net.minecraft.client.MinecraftClient
-import net.minecraft.client.font.TextRenderer
-import net.minecraft.client.gui.DrawContext
-import net.minecraft.client.gui.screen.ChatScreen
-import net.minecraft.client.render.*
-import org.lwjgl.glfw.GLFW
-import org.lwjgl.opengl.GL11
-import org.lwjgl.opengl.GL11.GL_LINE_SMOOTH
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.screens.ChatScreen
+import net.minecraft.client.input.CharacterEvent
+import net.minecraft.client.input.KeyEvent
+import com.mojang.blaze3d.platform.InputConstants
 import java.awt.Color
-import java.io.IOException
-import java.util.*
+import kotlin.math.roundToInt
 
-open class GuiChat(startString: String, historybuffer: String, sentHistoryCursor: Int) : ChatScreen(startString) {
+open class GuiChat(startString: String, historyBuffer: String, sentHistoryCursor: Int) : ChatScreen(startString, false) {
 
     private var cursor = 0
     private var bestMatchingString = ""
@@ -25,45 +23,40 @@ open class GuiChat(startString: String, historybuffer: String, sentHistoryCursor
     private var lastArgumentSize = 0
 
     private val textInput: String
-        get() = chatField.text
+        get() = input.value
 
     init {
         if (startString != Kura.commandPrefix.value) {
             calculateCompleteStringList(startString)
         }
-        chatLastMessage = historybuffer
+        this.historyBuffer = historyBuffer
         cursor = sentHistoryCursor
     }
 
-    override fun charTyped(typedChar: Char, keyCode: Int): Boolean {
-        this.messageHistoryIndex = cursor
-        super.charTyped(typedChar, keyCode)
-        cursor = this.messageHistoryIndex
+    override fun charTyped(event: CharacterEvent): Boolean {
+        if (CommandHUD.isCommandFocused()) {
+            return super.charTyped(event)
+        }
+        historyPos = cursor
+        val consumed = super.charTyped(event)
+        cursor = historyPos
 
         if (!textInput.startsWith(Kura.commandPrefix.value)) {
-            val newGUI: ChatScreen = object : ChatScreen(textInput) {
-                var cursor: Int = this@GuiChat.cursor
-
-                @Throws(IOException::class)
-                override fun charTyped(typedChar: Char, keyCode: Int): Boolean {
-                    this.messageHistoryIndex = cursor
-                    super.charTyped(typedChar, keyCode)
-                    cursor = this.messageHistoryIndex
-                    return true
-                }
-            }
-            newGUI.chatLastMessage = this.chatLastMessage
-            MinecraftClient.getInstance().setScreen(newGUI)
+            val vanilla = ChatScreen(textInput, false)
+            Minecraft.getInstance().gui.setScreen(vanilla)
+            vanilla.historyBuffer = historyBuffer
+            vanilla.historyPos = cursor
             return true
         }
 
         calculateCompleteStringList(textInput)
 
-        return true
+        return consumed
     }
 
     private fun calculateCompleteStringList(line: String) {
-        val args = line.removePrefix(".").split(" ")
+        val prefix = Kura.commandPrefix.value
+        val args = line.removePrefix(prefix).split(" ")
 
         lastArgumentSize = args.size
         completeStringList = CommandManager.complete(args)
@@ -73,122 +66,105 @@ open class GuiChat(startString: String, historybuffer: String, sentHistoryCursor
         }
     }
 
-    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
-        if (keyCode == GLFW.GLFW_KEY_TAB) {
-            val splits = chatField.text.removePrefix(".").split(" ")
+    override fun keyPressed(event: KeyEvent): Boolean {
+        val keyCode = event.key()
+        if (CommandHUD.handleKeyPressed(keyCode, event.keycode(), event.modifiers())) {
+            return true
+        }
+        if (keyCode == InputConstants.KEY_TAB && completeStringList.isNotEmpty()) {
+            val prefix = Kura.commandPrefix.value
+            val splits = input.value.removePrefix(prefix).split(" ")
             val lastStr = splits.last()
 
             if (bestMatchingString.startsWith(lastStr, ignoreCase = true)) {
                 val newText = splits.dropLast(1)
                     .joinToString(" ") + if (splits.size > 1) " $bestMatchingString" else bestMatchingString
-                chatField.text = ".$newText"
+                input.value = "$prefix$newText"
             }
 
             return true
         }
 
-        return super.keyPressed(keyCode, scanCode, modifiers)
+        return super.keyPressed(event)
     }
 
-    override fun render(context: DrawContext, mouseX: Int, mouseY: Int, partialTicks: Float) {
-        Render2DEngine.drawQuad(context.matrices, 2f, height - 14f, width - 2f, height - 2f, Color(Int.MIN_VALUE))
+    override fun extractRenderState(context: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTicks: Float) {
+        val accent = UiSetting.getAccentColor(0)
+        val bg = UiSetting.getHudBgColor()
+        val theme = UiSetting.getThemeSetting()
+        val barX = 2f
+        val barY = (height - 14f).coerceAtLeast(2f)
+        val barW = if (CommandHUD.isBesideActive()) {
+            (CommandHUD.getChatBarRightEdge() - barX).coerceAtLeast(10f)
+        } else {
+            (width - barX - 2f).coerceAtLeast(10f)
+        }
+        val barH = 12f
 
-        val text = this.chatField.text ?: ""
-        val textX = (this.chatField.textRenderer.getWidth(text) + 4).toFloat()
-        val textY = this.chatField.y.toFloat()
+        context.nextStratum()
+        UiSetting.drawStyledBox(
+            context.pose(),
+            barX,
+            barY,
+            barW,
+            barH,
+            bgColor = bg,
+            borderColor = accent,
+            radius = UiSetting.effectiveRadius(2.5f),
+            shadow = false
+        )
+        val hud = Minecraft.getInstance().gui.hud
+        hud.chat.extractRenderState(context, font, hud.guiTicks, mouseX, mouseY, displayMode, insertionClickMode())
+
+        val textX = (font.width(input.value) + 6).toFloat()
 
         val filteredCompleteList = if (completeStringList.size > 10) {
-            completeStringList.filterIndexed { index, str ->
-                index <= 10
-            }
+            completeStringList.take(10)
         } else {
             completeStringList
         }
 
-        val completeListMaxWidth = filteredCompleteList.maxOfOrNull { chatField.textRenderer.getWidth(it) } ?: 2
+        if (input.isFocused && filteredCompleteList.isNotEmpty()) {
+            val completeListMaxWidth =
+                filteredCompleteList.maxOfOrNull { font.width(it) } ?: 2
+            val lineH = font.lineHeight + 2
+            val completeHeight = (filteredCompleteList.size * lineH).toFloat() + 4f
+            val popupW = (completeListMaxWidth + 8f).coerceAtMost((width - 4f).coerceAtLeast(30f))
+            val popupX = (textX - 4f).coerceIn(2f, (width - popupW - 2f).coerceAtLeast(2f))
+            val completeBorderY = (barY - completeHeight - 2f).coerceAtLeast(2f)
 
-        val completeBorderY =
-            textY - (filteredCompleteList.size * (this.chatField.textRenderer.fontHeight + 2)).toFloat()
-
-        Render2DEngine.drawQuad(
-            context.matrices,
-            textX - 1,
-            completeBorderY - 1,
-            textX + completeListMaxWidth + 1,
-            textY,
-            Color(Int.MIN_VALUE)
-        )
-
-        filteredCompleteList.forEachIndexed { index, s ->
-            chatField.textRenderer.draw(
-                s,
-                textX,
-                completeBorderY + (chatField.textRenderer.fontHeight + 2) * index,
-                -1,
-                false,
-                context.matrices.peek().positionMatrix,
-                context.vertexConsumers,
-                TextRenderer.TextLayerType.SEE_THROUGH,
-                0,
-                0
+            UiSetting.drawStyledBox(
+                context.pose(),
+                popupX,
+                completeBorderY,
+                popupW,
+                completeHeight,
+                bgColor = Color(theme.secondary.red, theme.secondary.green, theme.secondary.blue, 215),
+                borderColor = Render2DEngine.applyOpacity(accent, 0.7f),
+                radius = UiSetting.effectiveRadius(3f),
+                shadow = false
             )
-        }
-
-//        this.chatField.textRenderer.draw(
-//            Text.literal(" $bestMatchingString"),
-//            textX,
-//            textY,
-//            0x666666,
-//            false,
-//            context.matrices.peek().positionMatrix,
-//            context.vertexConsumers,
-//            TextRenderer.TextLayerType.SEE_THROUGH,
-//            0,
-//            0
-//        )
-
-        this.chatField.render(context, mouseX, mouseY, partialTicks)
-        MinecraftClient.getInstance().inGameHud?.let {
-            val itextcomponent = it.chatHud?.getTextStyleAt(
-                MinecraftClient.getInstance().mouse.x, MinecraftClient.getInstance().mouse.y
-            )
-            if (itextcomponent != null && itextcomponent.hoverEvent != null) {
-                this.hoveredElement(mouseX.toDouble(), mouseY.toDouble())
+            val innerPopupW = (popupW - 8f).toInt().coerceAtLeast(10)
+            filteredCompleteList.forEachIndexed { index, s ->
+                val clipped = font.plainSubstrByWidth(s, innerPopupW)
+                context.text(
+                    font,
+                    clipped,
+                    (popupX + 4f).roundToInt(),
+                    (completeBorderY + 2f + lineH * index).roundToInt(),
+                    if (index == 0) accent.rgb else theme.text.rgb,
+                    false
+                )
             }
         }
-        RenderSystem.setShader { GameRenderer.getPositionColorProgram() }
-        val tessellator = Tessellator.getInstance()
-        val bufferBuilder = tessellator.begin(VertexFormat.DrawMode.DEBUG_LINE_STRIP, VertexFormats.POSITION_COLOR)
-        GL11.glEnable(GL_LINE_SMOOTH)
-        RenderSystem.lineWidth(1f)
-        Render2DEngine.setupRender()
-        //RENDER TASK
-        bufferBuilder.vertex((chatField.x - 2.0).toFloat(), (chatField.y - 2.0).toFloat(), 0f).color(0.8f, 0.1f, 0f, 1f)
-        bufferBuilder.vertex((chatField.x + chatField.width - 2.0).toFloat(), (chatField.y - 2.0).toFloat(), 0f).color(0.8f, 0.1f, 0f, 1f)
 
-        bufferBuilder.vertex((chatField.x + this.chatField.width - 2.0).toFloat(), (chatField.y - 2.0).toFloat(), 0f).color(0.8f, 0.1f, 0f, 1f)
-        bufferBuilder.vertex(
-            (chatField.x + chatField.width - 2.0).toFloat(), (chatField.y + chatField.height - 2.0).toFloat(), 0f
-        ).color(0.8f, 0.1f, 0f, 1f)
-
-        bufferBuilder.vertex(
-            (chatField.x + chatField.width - 2.0).toFloat(), (chatField.y + chatField.height - 2.0).toFloat(), 0f
-        ).color(0.8f, 0.1f, 0f, 1f)
-        bufferBuilder.vertex((chatField.x - 2.0).toFloat(), (chatField.y + this.chatField.height - 2.0).toFloat(), 0f)
-            .color(0.8f, 0.1f, 0f, 1f)
-
-        bufferBuilder.vertex((chatField.x - 2.0).toFloat(), (chatField.y + this.chatField.height - 2.0).toFloat(), 0f)
-            .color(0.8f, 0.1f, 0f, 1f)
-        bufferBuilder.vertex((chatField.x - 2.0).toFloat(), (chatField.y - 2.0).toFloat(), 0f).color(0.8f, 0.1f, 0f, 1f)
-        //END RENDER TASK
-        BufferRenderer.drawWithGlobalProgram(bufferBuilder.end())
-        GL11.glDisable(GL_LINE_SMOOTH)
-        RenderSystem.lineWidth(1f)
-        Render2DEngine.endRender()
+        input.extractRenderState(context, mouseX, mouseY, partialTicks)
+        context.nextStratum()
+        CommandHUD.renderCommandBar(context, mouseX, mouseY, partialTicks)
     }
 
-    override fun close() {
-        super.close()
+    override fun onClose() {
+        super.onClose()
         lastArgumentSize = 0
     }
 }

@@ -2,16 +2,19 @@ package dev.dyzjct.kura.module.hud
 
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.HUDModule
-import dev.dyzjct.kura.module.modules.client.Colors
-import dev.dyzjct.kura.system.render.newfont.FontRenderers
-import dev.dyzjct.kura.util.chat.ChatUtil.SECTIONSIGN
-import net.minecraft.client.gui.DrawContext
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
-object RamHUD : HUDModule(name = "Ram", langName = "内存显示", x = 160f, y = 160f, category = Category.HUD) {
-    override fun onRender(context: DrawContext) {
-        val fontColor = Colors.hudColor.value.rgb
-        val finalString = "Ram Usage ${SECTIONSIGN}f${Runtime.getRuntime().freeMemory() / 1000000}"
-        FontRenderers.lexend.drawString(context.matrices, finalString, x + 2.0, y + 3.0, fontColor)
-        width = FontRenderers.lexend.getStringWidth(finalString) + 4
+object RamHUD : HUDModule(name = "Ram", langName = "内存显示", x = 110f, y = 44f, category = Category.HUD) {
+    override fun onRender(context: GuiGraphicsExtractor) {
+        val rt = Runtime.getRuntime()
+        val usedMb = (rt.totalMemory() - rt.freeMemory()) / 1_048_576L
+        val maxMb = (rt.maxMemory() / 1_048_576L).coerceAtLeast(1L)
+        val ratio = usedMb.toFloat() / maxMb.toFloat()
+        val tone = when {
+            ratio > 0.85f -> InfoTone.ERROR
+            ratio > 0.70f -> InfoTone.WARNING
+            else -> InfoTone.SECONDARY
+        }
+        renderInfoHud(context, "RAM", "$usedMb / $maxMb MB", tone)
     }
 }

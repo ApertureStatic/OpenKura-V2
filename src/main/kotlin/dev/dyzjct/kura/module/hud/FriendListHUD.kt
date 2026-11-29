@@ -1,61 +1,85 @@
 package dev.dyzjct.kura.module.hud
 
+import dev.dyzjct.kura.gui.clickgui.render.DrawScope
 import dev.dyzjct.kura.manager.EntityManager
 import dev.dyzjct.kura.manager.FriendManager
 import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.HUDModule
+import dev.dyzjct.kura.module.modules.client.UiSetting
+import dev.dyzjct.kura.system.render.m3.M3Shapes
 import dev.dyzjct.kura.system.render.newfont.FontRenderers
-import net.minecraft.client.gui.DrawContext
-import net.minecraft.entity.player.PlayerEntity
-import net.minecraft.util.Formatting
-import java.awt.Color
-import java.util.stream.Collectors
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 object FriendListHUD : HUDModule(
     name = "FriendListHUD",
     langName = "好友列表",
-    x = 170f,
-    y = 170f,
+    x = 12f,
+    y = 140f,
     category = Category.HUD
 ) {
-    private val friendList: List<PlayerEntity>
-        get() = EntityManager.players.stream()
+    private val friendNames: List<String>
+        get() = EntityManager.players
             .filter { FriendManager.isFriend(it.name.string) }
-            .collect(Collectors.toList())
+            .map { it.name.string }
 
-    override fun onRender(context: DrawContext) {
-        var addY = 4f
-        var maxFontWidth = 60f
-        if (friendList.isEmpty()) {
-            FontRenderers.cn.drawString(
-                context.matrices,
-                "${Formatting.BOLD}${Formatting.GOLD}You Have No Friends!",
-                x,
-                y - 4f,
-                Color.ORANGE.rgb
+    override fun onRender(context: GuiGraphicsExtractor) {
+        renderListCard(context, friendNames, preview = false)
+    }
+
+    override fun DrawScope.renderEditorPreview(mouseX: Float, mouseY: Float) {
+        val names = friendNames.ifEmpty { listOf("KuraFriend", "Alice") }
+        renderListCard(context, names, preview = friendNames.isEmpty())
+    }
+
+    private fun renderListCard(context: GuiGraphicsExtractor, names: List<String>, preview: Boolean) {
+        val font = FontRenderers.ui
+        val scheme = UiSetting.getM3Scheme()
+
+        val showBg = UiSetting.hudTextBackground
+        val headerTitle = "Friends"
+        val countText = names.size.toString()
+        val headerContentW = font.getStringWidth("$headerTitle · $countText")
+
+        val rowH = font.fontHeight + 3f
+        val headerH = font.fontHeight + 3.5f
+        val padX = if (showBg) 5.5f else 2f
+        val maxRowW = if (names.isEmpty()) {
+            font.getStringWidth("None")
+        } else {
+            names.maxOf { n -> 6.5f + font.getStringWidth(n) }
+        }
+
+        val rowCount = names.size.coerceAtLeast(1)
+        width = (maxOf(headerContentW, maxRowW) + padX * 2f).coerceAtLeast(if (showBg) 82f else 64f)
+        height = headerH + rowCount * rowH + (if (showBg) 3f else 2f)
+
+        if (showBg) {
+            UiSetting.drawHudCard(
+                matrices = context.pose(),
+                x = x,
+                y = y,
+                width = width,
+                height = height,
+                preset = UiSetting.HudCardPreset.SUBTLE
             )
-            height = FontRenderers.cn.fontHeight
-            width = FontRenderers.cn.getStringWidth("${Formatting.BOLD}${Formatting.GOLD}You Have No Friends!")
+        }
+
+        val headerTextY = centeredTextY(y, headerH, font)
+        drawHudText(context, "$headerTitle · $countText", x + padX, headerTextY, scheme.primary, withShadow = true, font = font)
+
+        var rowY = y + headerH + 1f
+        if (names.isEmpty()) {
+            val emptyY = centeredTextY(rowY, rowH, font)
+            drawHudText(context, "None", x + padX, emptyY, scheme.onSurfaceVariant, withShadow = true, font = font)
             return
         }
-        FontRenderers.cn.drawString(
-            context.matrices,
-            "${Formatting.BOLD}${Formatting.GOLD}Your Friends: ",
-            x,
-            y - 4f,
-            Color.ORANGE.rgb
-        )
-        friendList.forEach { p ->
-            val text = "- ${p.name.string}"
-            FontRenderers.cn.drawString(context.matrices, text, x, y + addY, Color.WHITE.rgb)
-            maxFontWidth = maxFontWidth.coerceAtLeast(FontRenderers.cn.getStringWidth(text))
-            addY += FontRenderers.cn.fontHeight + 2
+
+        names.forEach { name ->
+            val cy = rowY + rowH * 0.5f
+            val ty = centeredTextY(rowY, rowH, font)
+            M3Shapes.drawCircle(context.pose(), x + padX + 1.8f, cy, 1.4f, scheme.tertiary, 10)
+            drawHudText(context, name, x + padX + 6.5f, ty, scheme.onSurface, withShadow = true, font = font)
+            rowY += rowH
         }
-        height = if (addY == FontRenderers.cn.fontHeight) {
-            FontRenderers.cn.fontHeight
-        } else {
-            (addY - FontRenderers.cn.fontHeight)
-        }
-        width = maxFontWidth
     }
 }

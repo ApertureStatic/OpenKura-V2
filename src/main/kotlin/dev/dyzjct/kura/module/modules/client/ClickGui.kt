@@ -8,28 +8,27 @@ import dev.dyzjct.kura.module.Category
 import dev.dyzjct.kura.module.Module
 import dev.dyzjct.kura.module.hud.Image
 import dev.dyzjct.kura.util.animation.Easing
-import net.minecraft.client.util.InputUtil
+import com.mojang.blaze3d.platform.InputConstants
 
 object ClickGui : Module(
     name = "ClickGUI",
-    keyCode = InputUtil.GLFW_KEY_RIGHT_SHIFT,
+    keyCode = InputConstants.KEY_RSHIFT,
     category = Category.CLIENT,
     visible = true
 ) {
-    var chinese = bsetting("ChineseUI", false)
     var chat = bsetting("ToggleChat", true)
 
     override fun onEnable() {
-        if (mc.currentScreen == HudEditorScreen) {
-            HudEditorScreen.close()
+        if (mc.gui.screen() == HudEditorScreen) {
+            HudEditorScreen.onClose()
         }
 
         runSafe {
-            if (mc.currentScreen is ClickGuiScreen) {
+            if (mc.gui.screen() is ClickGuiScreen) {
                 return
             }
 
-            mc.setScreen(ClickGuiScreen)
+            mc.gui.setScreen(ClickGuiScreen)
 
             Image.startTime = System.currentTimeMillis()
         }
@@ -44,8 +43,8 @@ object ClickGui : Module(
                     )
                 ) >= 1.0f
             ) Image.startTime = System.currentTimeMillis()
-            if (mc.currentScreen is ClickGuiScreen) {
-                mc.setScreen(null)
+            if (mc.gui.screen() == ClickGuiScreen) {
+                ClickGuiScreen.onClose()
             }
             saveAll()
         }

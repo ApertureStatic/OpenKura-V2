@@ -15,11 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 class FontRenderer(val f: Font, val size: Int) {
     //TODO Find A Better Font To Replace Current Candy-Mono Font
-    private val fallbackFont = Font.createFont(
-        Font.TRUETYPE_FONT, Objects.requireNonNull(
-            Kura::class.java.classLoader.getResourceAsStream("chinese.ttf")
-        )
-    ).deriveFont(Font.PLAIN, size.toFloat())
+    private val fallbackFont: Font = Font(Font.SANS_SERIF, Font.PLAIN, size)
     private val glyphMap: MutableMap<Char, Glyph> = ConcurrentHashMap()
     val fontHeight: Float
     val visualHeight: Float

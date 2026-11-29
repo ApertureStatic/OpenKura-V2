@@ -38,13 +38,8 @@ object Image : HUDModule(name = "Image", langName = "二次元小图片", catego
         val img = when (mode.value) {
             Mode.Rimuru -> rimuru
             Mode.Arona -> arona
-            Mode.Roxy -> roxy
             Mode.Mahiru -> mahiru
-            Mode.Gura -> gura
-            Mode.Mikoto -> mikoto
-            Mode.Miku -> miku
-            Mode.Ayachinene -> ayachinene
-            else -> mahiro
+            else -> rimuru
         }
         try {
             val progress = progressSpring.animateTo(if (visible) 1f else 0f).coerceIn(0f, 1.12f)
@@ -82,17 +77,11 @@ object Image : HUDModule(name = "Image", langName = "二次元小图片", catego
 
     private val rimuru = KuraIdentifier("textures/rimuru.png")
     private val arona = KuraIdentifier("textures/arona.png")
-    private val mahiro = KuraIdentifier("textures/mahiro.png")
     private val mahiru = KuraIdentifier("textures/mahiru.png")
-    private val roxy = KuraIdentifier("textures/roxy.png")
-    private val gura = KuraIdentifier("textures/gura.png")
-    private val mikoto = KuraIdentifier("textures/mikoto.png")
-    private val ayachinene = KuraIdentifier("textures/ayachinene.png")
-    private val miku = KuraIdentifier("textures/miku.png")
 
     @Suppress("UNUSED")
     enum class Mode {
-        Rimuru, Arona, Mahiro, Roxy, Mahiru, Gura, Mikoto, Miku, Ayachinene
+        Rimuru, Arona, Mahiru
     }
 
     @Suppress("UNUSED")

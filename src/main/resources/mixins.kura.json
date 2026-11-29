@@ -19,7 +19,6 @@
     "player.MixinBipedEntityModel",
     "player.MixinClientPlayerEntity",
     "player.MixinClientPlayerInteractionManager",
-    "player.MixinPlayerListEntry",
     "render.MixinArmorFeatureRenderer",
     "render.MixinBackgroundRenderer",
     "render.MixinCamera",
@@ -33,7 +32,6 @@
     "render.MixinLivingEntityRenderer",
     "render.MixinParticleManager",
     "render.MixinRenderTickCounter",
-    "render.MixinSplashOverlay",
     "screen.MixinHandledScreen",
     "world.MixinClientWorld"
   ],

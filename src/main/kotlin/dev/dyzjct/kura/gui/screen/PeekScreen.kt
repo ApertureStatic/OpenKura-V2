@@ -57,17 +57,5 @@ class PeekScreen(
     }
 
     override fun extractBackground(context: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        val tint = when (block) {
-            is ShulkerBoxBlock -> block.color?.textureDiffuseColor ?: 0xFFFFFF
-            is EnderChestBlock -> 0x003232
-            else -> 0xFFFFFF
-        } or 0xFF000000.toInt()
-        val left = (width - imageWidth) / 2
-        val top = (height - imageHeight) / 2
-        context.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, left + 2, top + 12, 0f, 0f, 176, 67, 176, 67, tint)
-    }
-
-    companion object {
-        private val TEXTURE = Identifier.fromNamespaceAndPath("kura", "textures/container.png")
     }
 }

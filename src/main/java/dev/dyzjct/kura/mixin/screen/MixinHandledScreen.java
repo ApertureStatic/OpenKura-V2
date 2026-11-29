@@ -37,8 +37,7 @@ import java.util.Map;
 
 @Mixin(AbstractContainerScreen.class)
 public abstract class MixinHandledScreen<T extends AbstractContainerMenu> extends Screen implements MenuAccess<T> {
-    @Unique private static final Identifier CONTAINER_BACKGROUND = Identifier.fromNamespaceAndPath("kura", "textures/container.png");
-    @Unique private static final Identifier MAP_BACKGROUND = Identifier.fromNamespaceAndPath("kura", "textures/map_background.png");
+    @Unique private static final int MAP_PADDING = 8;
     @Unique private final Map<Render2DEngine.Rectangle, Integer> kura$clickableSlots = new LinkedHashMap<>();
     @Shadow protected Slot hoveredSlot;
 
@@ -80,11 +79,6 @@ public abstract class MixinHandledScreen<T extends AbstractContainerMenu> extend
 
     @Unique
     private void kura$extractStorage(GuiGraphicsExtractor context, ItemStack stack, int left, int top) {
-        int tint = 0xFFFFFFFF;
-        if (stack.getItem() instanceof BlockItem block && block.getBlock() instanceof ShulkerBoxBlock shulker && shulker.getColor() != null) {
-            tint = 0xFF000000 | shulker.getColor().getTextureDiffuseColor();
-        }
-        context.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_BACKGROUND, left, top, 0, 0, 176, 67, 176, 67, tint);
         var items = ToolTips.INSTANCE.previewItems(stack, minecraft.level);
         for (int index = 0; index < items.size(); index++) {
             ItemStack item = items.get(index);
@@ -110,7 +104,6 @@ public abstract class MixinHandledScreen<T extends AbstractContainerMenu> extend
         int left = Math.clamp(mouseX + 8, 0, Math.max(0, context.guiWidth() - 100));
         int top = Math.clamp(mouseY - 12, 0, Math.max(0, context.guiHeight() - 100));
         context.nextStratum();
-        context.blit(RenderPipelines.GUI_TEXTURED, MAP_BACKGROUND, left, top, 0, 0, 100, 100, 100, 100);
         MapRenderState state = new MapRenderState();
         minecraft.getMapRenderer().extractRenderState(id, data, state);
         context.pose().pushMatrix();

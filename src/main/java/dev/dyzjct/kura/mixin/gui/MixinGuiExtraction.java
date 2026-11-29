@@ -5,11 +5,8 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.dyzjct.kura.event.events.screen.GuiScreenEvent;
 import dev.dyzjct.kura.gui.clickgui.GuiScreen;
-import dev.dyzjct.kura.gui.screen.MainMenuScreen;
-import dev.dyzjct.kura.gui.screen.NewMainMenuScreen;
 import dev.dyzjct.kura.module.AbstractModule;
 import dev.dyzjct.kura.module.hud.CommandHUD;
-import dev.dyzjct.kura.module.modules.client.MainMenu;
 import dev.dyzjct.kura.module.modules.combat.AntiRegear;
 import dev.dyzjct.kura.module.modules.player.AutoSupply;
 import dev.dyzjct.kura.system.render.graphic.Render2DEngine;
@@ -19,7 +16,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Overlay;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.TitleScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -63,10 +59,6 @@ public abstract class MixinGuiExtraction {
         if (current == null) CommandHUD.INSTANCE.clearPreservedState();
         else new GuiScreenEvent.Displayed(current).post();
         AbstractModule.Companion.setLaoded(true);
-
-        if (current instanceof TitleScreen && MainMenu.INSTANCE.isEnabled() && screen() == current) {
-            setScreen(MainMenu.INSTANCE.getMode() == MainMenu.MainMenuMode.Kura ? new NewMainMenuScreen() : new MainMenuScreen());
-        }
     }
 
     @WrapOperation(

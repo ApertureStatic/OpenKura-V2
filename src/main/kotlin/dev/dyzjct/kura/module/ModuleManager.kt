@@ -64,8 +64,6 @@ object ModuleManager : AlwaysListening {
         registerModule(HUDEditor)
         registerModule(Colors)
         registerModule(UiSetting)
-        registerModule(Cape)
-        registerModule(LoadingMenu)
         registerModule(CombatSystem)
     }
 

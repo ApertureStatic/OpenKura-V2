@@ -91,7 +91,7 @@ object NameTags : Module(name = "NameTags", category = Category.RENDER) {
                     val endPosX = position.z
                     val diff = (endPosX - posX).toFloat() / 2
                     val textWidth = if (font.value === Font.Fancy) {
-                        FontRenderers.cn.getStringWidth(finalString) * 1
+                        FontRenderers.ui.getStringWidth(finalString) * 1
                     } else {
                         mc.font.width(finalString).toFloat()
                     }
@@ -147,7 +147,7 @@ object NameTags : Module(name = "NameTags", category = Category.RENDER) {
                                         else -> continue
                                     }
                                     if (font.value === Font.Fancy) {
-                                        FontRenderers.cn.drawString(
+                                        FontRenderers.ui.drawString(
                                             context.pose(),
                                             encName,
                                             posX - 50 + itemOffset,
@@ -376,7 +376,7 @@ object NameTags : Module(name = "NameTags", category = Category.RENDER) {
                 }
                 val s: String = potion.displayName.string + " " + power
                 val s2 = getDuration(potionEffect) + ""
-                FontRenderers.cn.drawString(matrices, "$s $s2", posX, posY + yOffset, -1)
+                FontRenderers.ui.drawString(matrices, "$s $s2", posX, posY + yOffset, -1)
                 yOffset += 8
             }
         }

@@ -41,20 +41,15 @@ public abstract class MixinMinecraftClient {
     @Inject(method = "<init>", at = @At("RETURN"))
     public void onPostInit(GameConfig args, CallbackInfo ci) {
         if (!Kura.Companion.getHasInit()) {
-            try {
-                FontRenderers.INSTANCE.setDefault(FontRenderers.INSTANCE.createDefault(16f, "comfortaa"));
-                FontRenderers.INSTANCE.setCn(FontRenderers.INSTANCE.createDefault(16f, "chinese"));
-                FontRenderers.INSTANCE.setLexend(FontRenderers.INSTANCE.createDefault(16f, "lexenddeca-regular"));
-                FontRenderers.INSTANCE.setJbMono(FontRenderers.INSTANCE.createDefault(72f, "JetBrainsMono-Bold"));
-                FontRenderers.INSTANCE.setNever(FontRenderers.INSTANCE.createDefault(72f, "DancingScript-Medium"));
-                FontRenderers.INSTANCE.setBig_default(FontRenderers.INSTANCE.createDefault(72f, "comfortaa"));
-                FontRenderers.INSTANCE.setEpsilon(FontRenderers.INSTANCE.createDefault(72f, "OsakaChips"));
-                FontRenderers.INSTANCE.setIcons(FontRenderers.INSTANCE.createIcons(20));
-                FontRenderers.INSTANCE.setMid_icons(FontRenderers.INSTANCE.createIcons(46f));
-                FontRenderers.INSTANCE.setBig_icons(FontRenderers.INSTANCE.createIcons(72f));
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
+            FontRenderers.INSTANCE.setDefault(FontRenderers.INSTANCE.createDefault(16f, "comfortaa"));
+            FontRenderers.INSTANCE.setLexend(FontRenderers.INSTANCE.createDefault(16f, "lexenddeca-regular"));
+            FontRenderers.INSTANCE.setJbMono(FontRenderers.INSTANCE.createDefault(72f, "JetBrainsMono-Bold"));
+            FontRenderers.INSTANCE.setNever(FontRenderers.INSTANCE.createDefault(72f, "DancingScript-Medium"));
+            FontRenderers.INSTANCE.setBig_default(FontRenderers.INSTANCE.createDefault(72f, "comfortaa"));
+            FontRenderers.INSTANCE.setEpsilon(FontRenderers.INSTANCE.createDefault(72f, "OsakaChips"));
+            FontRenderers.INSTANCE.setIcons(FontRenderers.INSTANCE.createIcons(20));
+            FontRenderers.INSTANCE.setMid_icons(FontRenderers.INSTANCE.createIcons(46f));
+            FontRenderers.INSTANCE.setBig_icons(FontRenderers.INSTANCE.createIcons(72f));
         }
         Kura.Companion.onManagersInit();
         Kura.Companion.onPostInit();
